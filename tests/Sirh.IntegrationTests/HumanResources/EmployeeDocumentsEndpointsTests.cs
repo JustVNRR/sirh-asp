@@ -111,7 +111,7 @@ public sealed class EmployeeDocumentsEndpointsTests
         listA.TotalCount.ShouldBe(2);
         listA.Items.Select(i => i.Id).ShouldNotContain(warningDoc.Id);
 
-        (await empAClient.GetAsync("/api/v1/employee-documents?category=Disciplinary")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await empAClient.GetAsync("/api/v1/employee-documents?category=disciplinary")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await empAClient.GetAsync($"/api/v1/employee-documents/{warningDoc.Id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await empAClient.GetAsync($"/api/v1/employee-documents/{warningDoc.Id}/file")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
@@ -167,14 +167,14 @@ public sealed class EmployeeDocumentsEndpointsTests
 
         // 6. HR can access sensitive documents, filter by comma-separated documentTypes, update (with RowVersion 409) and delete
         var hrSensitiveList = await adminClient.GetFromJsonAsync<PagedResult<EmployeeDocumentDto>>(
-            $"/api/v1/employee-documents?employeeId={empA.Id}&category=Disciplinary",
+            $"/api/v1/employee-documents?employeeId={empA.Id}&category=disciplinary",
             ApiJsonOptions);
         hrSensitiveList.ShouldNotBeNull();
         hrSensitiveList.Items.Select(i => i.Id).ShouldBe([warningDoc.Id]);
         (await adminClient.GetAsync($"/api/v1/employee-documents/{warningDoc.Id}/file")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var filteredTypes = await adminClient.GetFromJsonAsync<PagedResult<EmployeeDocumentDto>>(
-            $"/api/v1/employee-documents?employeeId={empA.Id}&documentTypes=Cv,Iban",
+            $"/api/v1/employee-documents?employeeId={empA.Id}&documentTypes=cv,iban",
             ApiJsonOptions);
         filteredTypes.ShouldNotBeNull();
         filteredTypes.TotalCount.ShouldBe(2);

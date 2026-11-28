@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.Health.Application.Abstractions;
 using Sirh.Modules.Health.Application.DTOs;
@@ -30,7 +31,7 @@ public static class MedicalVisitEndpoints
 
         group.MapGet("/", async (
                 Guid? employeeId,
-                MedicalVisitType? visitType,
+                CaseInsensitiveEnum<MedicalVisitType>? visitType,
                 DateTime? fromDate,
                 DateTime? toDate,
                 bool? carriedOut,
@@ -40,13 +41,14 @@ public static class MedicalVisitEndpoints
                 int page = 1,
                 int pageSize = 20) =>
             {
-                var query = new MedicalVisitQuery(employeeId, visitType, fromDate, toDate, carriedOut);
+                var query = new MedicalVisitQuery(employeeId, visitType?.Value, fromDate, toDate, carriedOut);
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetPagedAsync(query, pagedRequest, cancellationToken);
                 return ToHttpResult(result, httpContext);
             })
             .RequireAuthorization()
             .Produces<PagedResult<MedicalVisitDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

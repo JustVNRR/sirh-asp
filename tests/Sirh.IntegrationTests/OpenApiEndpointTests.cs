@@ -55,4 +55,55 @@ public sealed class OpenApiEndpointTests : IClassFixture<ApiWebApplicationFactor
         response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         response.Headers.Location?.OriginalString.ShouldBe("/scalar/v1");
     }
+
+    [Fact]
+    public async Task OpenApi_Document_Should_Expose_CamelCase_Enum_Values_For_Query_Parameters()
+    {
+        var response = await _client.GetAsync("/openapi/v1.json");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var content = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(content);
+        var root = json.RootElement;
+
+        var statusEnum = GetQueryParameterEnumValues(root, "/api/v1/rse-ideas", "status");
+        statusEnum.ShouldContain("submitted");
+        statusEnum.ShouldContain("treated");
+        statusEnum.ShouldNotContain("Submitted");
+
+        var categoryEnum = GetQueryParameterEnumValues(root, "/api/v1/common-documents", "category");
+        categoryEnum.ShouldContain("rseReport");
+        categoryEnum.ShouldContain("rseInvestigation");
+        categoryEnum.ShouldNotContain("RseReport");
+    }
+
+    private static string[] GetQueryParameterEnumValues(JsonElement root, string path, string parameterName)
+    {
+        var parameters = root
+            .GetProperty("paths")
+            .GetProperty(path)
+            .GetProperty("get")
+            .GetProperty("parameters");
+
+        var param = parameters.EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == parameterName);
+
+        var schema = param.GetProperty("schema");
+        if (schema.TryGetProperty("$ref", out var refProp))
+        {
+            var refPath = refProp.GetString()!;
+            const string prefix = "#/components/schemas/";
+            refPath.StartsWith(prefix, StringComparison.Ordinal).ShouldBeTrue();
+            var schemaName = refPath[prefix.Length..];
+            schema = root.GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
+        }
+
+        schema.TryGetProperty("enum", out var enumProp)
+            .ShouldBeTrue($"Expected 'enum' property on schema for '{parameterName}' at '{path}', got: {param.GetRawText()}");
+
+        return enumProp
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToArray();
+    }
 }

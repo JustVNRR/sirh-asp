@@ -169,7 +169,7 @@ public sealed class NotificationsAndRemindersTests
 
         using var hrClient = await CreateAuthenticatedClientAsync(factory, hrEmp.Email, UserPassword);
         var hrNotifs = await hrClient.GetFromJsonAsync<PagedResult<NotificationDto>>(
-            "/api/v1/notifications?category=DocumentExpiryAlert",
+            "/api/v1/notifications?category=documentExpiryAlert",
             ApiJsonOptions);
         hrNotifs.ShouldNotBeNull();
         hrNotifs.TotalCount.ShouldBe(2);

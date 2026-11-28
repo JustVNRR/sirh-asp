@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.HumanResources.Application.Abstractions;
 using Sirh.Modules.HumanResources.Application.DTOs;
@@ -20,7 +21,7 @@ internal static class EmployeeDocumentEndpoints
 
         group.MapGet("/", async (
                 Guid? employeeId,
-                EmployeeDocumentCategory? category,
+                CaseInsensitiveEnum<EmployeeDocumentCategory>? category,
                 string? documentTypes,
                 string? search,
                 IEmployeeDocumentService service,
@@ -34,7 +35,7 @@ internal static class EmployeeDocumentEndpoints
                     return EmployeeEndpoints.ToProblem(parseError!, httpContext);
                 }
 
-                var query = new EmployeeDocumentQuery(employeeId, category, parsedTypes, search);
+                var query = new EmployeeDocumentQuery(employeeId, category?.Value, parsedTypes, search);
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetPagedAsync(query, pagedRequest, cancellationToken);
                 return EmployeeEndpoints.ToHttpResult(result, httpContext);

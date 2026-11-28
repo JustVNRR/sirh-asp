@@ -53,6 +53,12 @@ public sealed class CommonDocumentsEndpointsTests
 
         var cseMember = await CreateEmployeeAsync(adminClient, companyId, "Mme", "Nora", "ElueCse", [IdentityRoles.Cse]);
 
+        // 0. Enum query filters are case-insensitive (camelCase from the front) and invalid values yield 400
+        (await adminClient.GetAsync("/api/v1/common-documents?category=welcomeKitMutual")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await adminClient.GetAsync("/api/v1/common-documents?category=rseReport")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await adminClient.GetAsync("/api/v1/common-documents?category=bogus")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await adminClient.GetAsync("/api/v1/common-documents?category=999")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
         // 1. Magic-bytes check rejects fake .pdf (400 Bad Request)
         using (var fakeForm = BuildForm(companyId, null, "CompanyAgreements", "false", "Accord Fake", FakeExecutableBytes, "fake.pdf"))
         {

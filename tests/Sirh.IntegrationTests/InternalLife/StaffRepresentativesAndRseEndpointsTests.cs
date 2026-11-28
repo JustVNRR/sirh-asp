@@ -225,12 +225,20 @@ public sealed class StaffRepresentativesAndRseEndpointsTests
                 new TreatRseIdeaRequest(RseIdeaStatus.Treated, "Auto-validation")))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        // 5. HR lists submitted ideas and marks idea as Treated
+        // 5. HR lists submitted ideas (camelCase matching frontend contract + case-insensitivity) and marks idea as Treated
         var hrList = await adminClient.GetFromJsonAsync<PagedResult<RseIdeaDto>>(
-            "/api/v1/rse-ideas?status=Submitted",
+            "/api/v1/rse-ideas?status=submitted",
             ApiJsonOptions);
         hrList.ShouldNotBeNull();
         hrList.Items.Select(i => i.Id).ShouldContain(idea.Id);
+
+        var pascalCaseList = await adminClient.GetFromJsonAsync<PagedResult<RseIdeaDto>>(
+            "/api/v1/rse-ideas?status=Submitted",
+            ApiJsonOptions);
+        pascalCaseList.ShouldNotBeNull();
+        pascalCaseList.Items.Select(i => i.Id).ShouldContain(idea.Id);
+        (await adminClient.GetAsync("/api/v1/rse-ideas?status=bogus")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await adminClient.GetAsync("/api/v1/rse-ideas?status=1")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         var treatResp = await adminClient.PatchAsJsonAsync(
             $"/api/v1/rse-ideas/{idea.Id}/status",

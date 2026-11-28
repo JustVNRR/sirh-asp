@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.Contracts.Application.Abstractions;
 using Sirh.Modules.Contracts.Application.DTOs;
@@ -29,7 +30,7 @@ internal static class ContractManagementAndJobSheetEndpoints
 
         group.MapGet("/", async (
                 Guid? employeeId,
-                ContractStatus? status,
+                CaseInsensitiveEnum<ContractStatus>? status,
                 Guid? contractTypeId,
                 IContractManagementService service,
                 HttpContext httpContext,
@@ -38,11 +39,12 @@ internal static class ContractManagementAndJobSheetEndpoints
                 int pageSize = 20) =>
             {
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
-                var result = await service.GetPagedAsync(employeeId, status, contractTypeId, pagedRequest, cancellationToken);
+                var result = await service.GetPagedAsync(employeeId, status?.Value, contractTypeId, pagedRequest, cancellationToken);
                 return ContractEndpoints.ToHttpResult(result, httpContext);
             })
             .RequireAuthorization()
             .Produces<PagedResult<ContractDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

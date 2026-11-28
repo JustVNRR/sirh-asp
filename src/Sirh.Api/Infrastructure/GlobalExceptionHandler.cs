@@ -87,6 +87,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "The resource was modified or deleted by another request. Refresh and retry.",
                 null
             ),
+            BadHttpRequestException badRequestEx => (
+                badRequestEx.StatusCode,
+                "Bad Request",
+                badRequestEx.Message,
+                null
+            ),
             UnauthorizedAccessException unauthorizedEx => (
                 StatusCodes.Status403Forbidden,
                 "Forbidden",

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.InternalLife.Application.Abstractions;
 using Sirh.Modules.InternalLife.Application.DTOs;
@@ -30,7 +31,7 @@ public static class CommonDocumentEndpoints
 
         group.MapGet("/", async (
                 Guid? companyId,
-                CommonDocumentCategory? category,
+                CaseInsensitiveEnum<CommonDocumentCategory>? category,
                 bool? isWelcomeKit,
                 Guid? contractTypeId,
                 bool? archived,
@@ -41,13 +42,14 @@ public static class CommonDocumentEndpoints
                 int page = 1,
                 int pageSize = 20) =>
             {
-                var query = new CommonDocumentQuery(companyId, category, isWelcomeKit, contractTypeId, archived, search);
+                var query = new CommonDocumentQuery(companyId, category?.Value, isWelcomeKit, contractTypeId, archived, search);
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetPagedAsync(query, pagedRequest, cancellationToken);
                 return ToHttpResult(result, httpContext);
             })
             .RequireAuthorization()
             .Produces<PagedResult<CommonDocumentDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

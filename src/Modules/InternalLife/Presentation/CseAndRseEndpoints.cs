@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.InternalLife.Application.Abstractions;
 using Sirh.Modules.InternalLife.Application.DTOs;
@@ -28,7 +29,7 @@ internal static class CseAndRseEndpoints
 
         group.MapGet("/", async (
                 Guid? companyId,
-                StaffRepresentativeRole? role,
+                CaseInsensitiveEnum<StaffRepresentativeRole>? role,
                 bool? harassmentAdvisor,
                 string? search,
                 IStaffRepresentativeService service,
@@ -40,7 +41,7 @@ internal static class CseAndRseEndpoints
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetPagedAsync(
                     companyId,
-                    role,
+                    role?.Value,
                     harassmentAdvisor,
                     search,
                     pagedRequest,
@@ -49,6 +50,7 @@ internal static class CseAndRseEndpoints
             })
             .RequireAuthorization(InternalLifePermissions.StaffRepsRead)
             .Produces<PagedResult<StaffRepresentativeDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
@@ -127,7 +129,7 @@ internal static class CseAndRseEndpoints
 
         group.MapGet("/", async (
                 Guid? locationId,
-                RseIdeaStatus? status,
+                CaseInsensitiveEnum<RseIdeaStatus>? status,
                 Guid? authorId,
                 bool? mineOnly,
                 string? search,
@@ -137,13 +139,14 @@ internal static class CseAndRseEndpoints
                 int page = 1,
                 int pageSize = 20) =>
             {
-                var query = new RseIdeaQuery(locationId, status, authorId, mineOnly, search);
+                var query = new RseIdeaQuery(locationId, status?.Value, authorId, mineOnly, search);
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetPagedAsync(query, pagedRequest, cancellationToken);
                 return CommonDocumentEndpoints.ToHttpResult(result, httpContext);
             })
             .RequireAuthorization()
             .Produces<PagedResult<RseIdeaDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

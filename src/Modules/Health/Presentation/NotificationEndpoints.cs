@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
+using Sirh.BuildingBlocks.Application.Querying;
 using Sirh.Modules.Health.Application.Abstractions;
 using Sirh.Modules.Health.Application.DTOs;
 using Sirh.Modules.Health.Domain.Constants;
@@ -18,7 +19,7 @@ internal static class NotificationEndpoints
 
         group.MapGet("/", async (
                 bool? isRead,
-                NotificationCategory? category,
+                CaseInsensitiveEnum<NotificationCategory>? category,
                 INotificationService service,
                 HttpContext httpContext,
                 CancellationToken cancellationToken,
@@ -26,11 +27,12 @@ internal static class NotificationEndpoints
                 int pageSize = 20) =>
             {
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
-                var result = await service.GetMyNotificationsAsync(isRead, category, pagedRequest, cancellationToken);
+                var result = await service.GetMyNotificationsAsync(isRead, category?.Value, pagedRequest, cancellationToken);
                 return MedicalVisitEndpoints.ToHttpResult(result, httpContext);
             })
             .RequireAuthorization(HealthPermissions.NotificationsReadSelf)
             .Produces<PagedResult<NotificationDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
