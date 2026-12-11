@@ -1,22 +1,22 @@
 using System.Globalization;
-using System.Net;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Sirh.BuildingBlocks.Application.Abstractions;
 using Sirh.BuildingBlocks.Application.Contracts;
 using Sirh.Modules.Health.Application.Abstractions;
 using Sirh.Modules.Health.Application.DTOs;
+using Sirh.Modules.Health.Application.Options;
 using Sirh.Modules.Health.Domain.Entities;
-using Sirh.Modules.Health.Domain.Enums;
 
 namespace Sirh.Modules.Health.Application.Services;
 
 public sealed class DailyHealthRemindersJob(
     IMedicalVisitRepository visitRepository,
-    INotificationRepository notificationRepository,
     IHumanResourcesLookup humanResourcesLookup,
     IIdentityUserProvisioningService identityLookup,
-    IEmailService emailService,
+    INotificationPublisher notificationPublisher,
     IDateTimeProvider dateTimeProvider,
+    IOptions<HealthRemindersOptions> options,
     ILogger<DailyHealthRemindersJob> logger) : IDailyHealthRemindersJob
 {
     private const int MedicalVisitLeadDays = 5;
@@ -27,12 +27,14 @@ public sealed class DailyHealthRemindersJob(
     {
         var nowUtc = dateTimeProvider.UtcNow;
         var todayUtc = dateTimeProvider.TodayUtc;
-        var notificationsToCreate = new List<Notification>();
+        var timeZone = HealthRemindersOptions.ResolveTimeZone(options.Value.TimeZoneId);
 
-        var visitRemindersCount = 0;
+        var notificationsToPublish = new List<PublishNotificationItem>();
+        var visitsToMark = new List<MedicalVisit>();
+        var documentsToMark = new List<(Guid DocumentId, string DocumentType, int ThresholdDays)>();
+
         var alerts30Sent = 0;
         var alerts7Sent = 0;
-        var dispatchedMessagesCount = 0;
 
         // 1. Future medical visits in the next 5 days (never past visits)
         var dueVisits = await visitRepository.GetVisitsDueForReminderAsync(
@@ -52,31 +54,26 @@ public sealed class DailyHealthRemindersJob(
                     continue;
                 }
 
-                var dateLabel = visit.VisitDateTimeUtc.ToString("dd/MM/yyyy 'à' HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                var localVisitTime = TimeZoneInfo.ConvertTimeFromUtc(visit.VisitDateTimeUtc, timeZone);
+                var dateLabel = localVisitTime.ToString("dd/MM/yyyy 'à' HH:mm", CultureInfo.InvariantCulture);
                 var centerPart = string.IsNullOrWhiteSpace(visit.MedicalCenter)
                     ? string.Empty
                     : $" au centre « {visit.MedicalCenter} »";
 
-                var subject = $"Rappel : visite médicale prévue le {visit.VisitDateTimeUtc:dd/MM/yyyy}";
+                var subject = $"Rappel : visite médicale prévue le {localVisitTime:dd/MM/yyyy}";
                 var content = $"Bonjour {contact.FirstName}, votre visite médicale ({visit.VisitType}) est planifiée le {dateLabel}{centerPart}.";
 
-                var notification = new Notification(
+                notificationsToPublish.Add(new PublishNotificationItem(
                     contact.EmployeeId,
-                    NotificationCategory.MedicalVisitReminder,
+                    NotificationCategories.MedicalVisitReminder,
                     "MedicalVisit",
                     visit.Id,
                     subject,
-                    content);
+                    content,
+                    contact.Email,
+                    SendEmail: true));
 
-                if (await TrySendEmailAsync(contact.Email, subject, content, cancellationToken))
-                {
-                    notification.MarkEmailSent();
-                    dispatchedMessagesCount++;
-                }
-
-                notificationsToCreate.Add(notification);
-                visit.MarkReminderSent(nowUtc);
-                visitRemindersCount++;
+                visitsToMark.Add(visit);
             }
         }
 
@@ -140,29 +137,18 @@ public sealed class DailyHealthRemindersJob(
 
                 foreach (var recipient in recipients.Values)
                 {
-                    var notification = new Notification(
+                    notificationsToPublish.Add(new PublishNotificationItem(
                         recipient.EmployeeId,
-                        NotificationCategory.DocumentExpiryAlert,
+                        NotificationCategories.DocumentExpiryAlert,
                         doc.DocumentType,
                         doc.DocumentId,
                         subject,
-                        content);
-
-                    if (await TrySendEmailAsync(recipient.Email, subject, content, cancellationToken))
-                    {
-                        notification.MarkEmailSent();
-                        dispatchedMessagesCount++;
-                    }
-
-                    notificationsToCreate.Add(notification);
+                        content,
+                        recipient.Email,
+                        SendEmail: true));
                 }
 
-                await humanResourcesLookup.MarkDocumentExpiryReminderSentAsync(
-                    doc.DocumentId,
-                    doc.DocumentType,
-                    threshold,
-                    nowUtc,
-                    cancellationToken);
+                documentsToMark.Add((doc.DocumentId, doc.DocumentType, threshold));
 
                 if (threshold == DocumentExpiryUrgentDays)
                 {
@@ -175,59 +161,42 @@ public sealed class DailyHealthRemindersJob(
             }
         }
 
-        if (notificationsToCreate.Count > 0)
+        // Persist notifications before marking source entities as reminded so no reminder is lost on failure.
+        var publishResult = await notificationPublisher.PublishBatchAsync(notificationsToPublish, cancellationToken);
+
+        if (visitsToMark.Count > 0)
         {
-            await notificationRepository.AddRangeAsync(notificationsToCreate, cancellationToken);
+            foreach (var visit in visitsToMark)
+            {
+                visit.MarkReminderSent(nowUtc);
+            }
+
+            await visitRepository.SaveChangesAsync(cancellationToken);
         }
 
-        if (notificationsToCreate.Count > 0 || visitRemindersCount > 0)
+        foreach (var (documentId, documentType, thresholdDays) in documentsToMark)
         {
-            await notificationRepository.SaveChangesAsync(cancellationToken);
+            await humanResourcesLookup.MarkDocumentExpiryReminderSentAsync(
+                documentId,
+                documentType,
+                thresholdDays,
+                nowUtc,
+                cancellationToken);
         }
 
         logger.LogInformation(
             "Daily health reminders completed: {VisitRemindersCount} visits, {Alerts30Sent} 30d docs, {Alerts7Sent} 7d docs, {NotificationsCount} notifications, {DispatchedMessagesCount} messages.",
-            visitRemindersCount,
+            visitsToMark.Count,
             alerts30Sent,
             alerts7Sent,
-            notificationsToCreate.Count,
-            dispatchedMessagesCount);
+            publishResult.NotificationsCreated,
+            publishResult.EmailsSent);
 
         return new ReminderRunSummary(
-            visitRemindersCount,
+            visitsToMark.Count,
             alerts30Sent,
             alerts7Sent,
-            notificationsToCreate.Count,
-            dispatchedMessagesCount);
-    }
-
-    private async Task<bool> TrySendEmailAsync(
-        string recipientEmail,
-        string subject,
-        string plainTextContent,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(recipientEmail))
-        {
-            return false;
-        }
-
-        try
-        {
-            var htmlBody = $"<p>{WebUtility.HtmlEncode(plainTextContent)}</p>";
-            await emailService.SendAsync(
-                new EmailMessage(recipientEmail, subject, htmlBody, plainTextContent),
-                cancellationToken);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to send reminder notification message.");
-            return false;
-        }
+            publishResult.NotificationsCreated,
+            publishResult.EmailsSent);
     }
 }

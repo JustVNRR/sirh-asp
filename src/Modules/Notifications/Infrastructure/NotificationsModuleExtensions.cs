@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Sirh.BuildingBlocks.Application.Contracts;
+using Sirh.BuildingBlocks.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Application.Abstractions;
+using Sirh.Modules.Notifications.Application.Options;
+using Sirh.Modules.Notifications.Application.Services;
+using Sirh.Modules.Notifications.Infrastructure.Jobs;
+using Sirh.Modules.Notifications.Infrastructure.Persistence;
+
+namespace Sirh.Modules.Notifications.Infrastructure;
+
+public static class NotificationsModuleExtensions
+{
+    public static IServiceCollection AddNotificationsModule(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        Action<IServiceProvider, DbContextOptionsBuilder>? configureDbContext = null)
+    {
+        if (configureDbContext is not null)
+        {
+            services.AddDbContext<NotificationsDbContext>(configureDbContext);
+        }
+        else
+        {
+            services.AddDbContext<NotificationsDbContext>((sp, options) =>
+            {
+                var config = sp.GetRequiredService<IConfiguration>();
+                var connectionString = config.GetConnectionString("DefaultConnection")
+                    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
+
+                options.UseSqlServer(connectionString, sql =>
+                        sql.MigrationsHistoryTable("__EFMigrationsHistory", NotificationsDbContext.Schema))
+                    .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>());
+            });
+        }
+
+        services.Configure<NotificationEmailRetryOptions>(
+            configuration.GetSection(NotificationEmailRetryOptions.SectionName));
+
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationLookup, NotificationLookupService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<INotificationEmailRetryJob, NotificationEmailRetryJob>();
+        services.AddHostedService<NotificationEmailRetryBackgroundService>();
+
+        return services;
+    }
+}

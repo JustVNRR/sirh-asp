@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Modules\HumanResources\Sirh.Modules.HumanResources.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Sirh.Modules.Identity.csproj" />
     <ProjectReference Include="..\..\src\Modules\InternalLife\Sirh.Modules.InternalLife.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Notifications\Sirh.Modules.Notifications.csproj" />
     <ProjectReference Include="..\..\src\Modules\Organization\Sirh.Modules.Organization.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Sirh.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\BuildingBlocks\Sirh.BuildingBlocks.Application\Sirh.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\Sirh.BuildingBlocks.Infrastructure\Sirh.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>

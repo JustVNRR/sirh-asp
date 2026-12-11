@@ -8,15 +8,19 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using Sirh.BuildingBlocks.Application.Contracts;
 using Sirh.BuildingBlocks.Application.Pagination;
 using Sirh.Modules.Health.Application.Abstractions;
 using Sirh.Modules.Health.Application.DTOs;
-using Sirh.Modules.Health.Domain.Entities;
-using Sirh.Modules.Health.Domain.Enums;
 using Sirh.Modules.Health.Infrastructure.Persistence;
 using Sirh.Modules.HumanResources.Application.DTOs;
 using Sirh.Modules.Identity.Application.DTOs;
 using Sirh.Modules.Identity.Domain.Constants;
+using Sirh.Modules.Notifications.Application.Abstractions;
+using Sirh.Modules.Notifications.Application.DTOs;
+using Sirh.Modules.Notifications.Domain.Entities;
+using Sirh.Modules.Notifications.Domain.Enums;
+using Sirh.Modules.Notifications.Infrastructure.Persistence;
 using Sirh.Modules.Organization.Application.DTOs;
 using Xunit;
 
@@ -50,7 +54,7 @@ public sealed class NotificationsAndRemindersTests
         Guid notifBId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<HealthDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var notifA1 = new Notification(empA.Id, NotificationCategory.System, "Test", null, "Info A1", "Contenu A1");
             var notifA2 = new Notification(empA.Id, NotificationCategory.MedicalVisitReminder, "MedicalVisit", Guid.NewGuid(), "Info A2", "Contenu A2");
             var notifB = new Notification(empB.Id, NotificationCategory.System, "Test", null, "Info B", "Contenu B");
@@ -164,7 +168,8 @@ public sealed class NotificationsAndRemindersTests
             "/api/v1/notifications",
             ApiJsonOptions);
         empNotifs.ShouldNotBeNull();
-        empNotifs.Items.Count(n => n.Category == NotificationCategory.MedicalVisitReminder).ShouldBe(1);
+        var visitNotif = empNotifs.Items.Single(n => n.Category == NotificationCategory.MedicalVisitReminder);
+        visitNotif.Content.ShouldNotContain("UTC");
         empNotifs.Items.Count(n => n.Category == NotificationCategory.DocumentExpiryAlert).ShouldBe(2);
 
         using var hrClient = await CreateAuthenticatedClientAsync(factory, hrEmp.Email, UserPassword);
@@ -191,6 +196,65 @@ public sealed class NotificationsAndRemindersTests
         secondRun.DocumentExpiryAlerts7DaysSent.ShouldBe(0);
         secondRun.NotificationsCreated.ShouldBe(0);
         secondRun.EmailsSent.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Notifications_Should_Persist_And_Retry_Failed_Email_Via_RetryJob()
+    {
+        using var factory = new ApiWebApplicationFactory();
+        factory.EmailService.ShouldFail = true;
+
+        var recipientId = Guid.CreateVersion7();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var publisher = scope.ServiceProvider.GetRequiredService<INotificationPublisher>();
+            var publishResult = await publisher.PublishAsync(new PublishNotificationItem(
+                recipientId,
+                NotificationCategories.System,
+                "Test",
+                null,
+                "Test retry",
+                "Contenu test retry",
+                "retry@nova-conseil.fr",
+                SendEmail: true));
+
+            publishResult.NotificationsCreated.ShouldBe(1);
+            publishResult.EmailsSent.ShouldBe(0);
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            var stored = await db.Notifications.SingleAsync(n => n.RecipientEmployeeId == recipientId);
+            stored.EmailSent.ShouldBeFalse();
+            stored.EmailStatus.ShouldBe(NotificationEmailStatus.Failed);
+            stored.EmailAttemptCount.ShouldBe(1);
+        }
+
+        factory.EmailService.ShouldFail = false;
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var retryJob = scope.ServiceProvider.GetRequiredService<INotificationEmailRetryJob>();
+            var summary = await retryJob.RunAsync();
+            summary.Processed.ShouldBe(1);
+            summary.Succeeded.ShouldBe(1);
+            summary.Failed.ShouldBe(0);
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            var stored = await db.Notifications.SingleAsync(n => n.RecipientEmployeeId == recipientId);
+            stored.EmailSent.ShouldBeTrue();
+            stored.EmailStatus.ShouldBe(NotificationEmailStatus.Sent);
+            stored.EmailAttemptCount.ShouldBe(2);
+            stored.EmailLastError.ShouldBeNull();
+        }
+
+        factory.EmailService.SentMessages.Count.ShouldBe(1);
+        factory.EmailService.SentMessages[0].To.ShouldBe("retry@nova-conseil.fr");
     }
 
     private static Task<EmployeeDetailDto> CreateEmployeeAsync(

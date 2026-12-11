@@ -4,15 +4,19 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sirh.BuildingBlocks.Application.Abstractions;
 using Sirh.Modules.Health.Application.Abstractions;
+using Sirh.Modules.Health.Application.Options;
 
 namespace Sirh.Modules.Health.Infrastructure.Jobs;
 
 public sealed class DailyHealthRemindersBackgroundService(
     IServiceScopeFactory scopeFactory,
     IDateTimeProvider dateTimeProvider,
+    IDistributedJobLock distributedJobLock,
     IOptions<HealthRemindersOptions> options,
     ILogger<DailyHealthRemindersBackgroundService> logger) : BackgroundService
 {
+    private const string LockResourceName = "sirh:health:daily-reminders";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!options.Value.Enabled)
@@ -21,7 +25,7 @@ public sealed class DailyHealthRemindersBackgroundService(
             return;
         }
 
-        var timeZone = ResolveTimeZone(options.Value.TimeZoneId);
+        var timeZone = HealthRemindersOptions.ResolveTimeZone(options.Value.TimeZoneId);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -39,6 +43,14 @@ public sealed class DailyHealthRemindersBackgroundService(
 
             try
             {
+                await using var jobLock = await distributedJobLock.TryAcquireAsync(LockResourceName, stoppingToken);
+                if (jobLock is null)
+                {
+                    logger.LogInformation(
+                        "Skipping daily health reminders run: another instance holds the distributed lock.");
+                    continue;
+                }
+
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var job = scope.ServiceProvider.GetRequiredService<IDailyHealthRemindersJob>();
                 await job.RunAsync(stoppingToken);
@@ -74,27 +86,13 @@ public sealed class DailyHealthRemindersBackgroundService(
             scheduledLocal = scheduledLocal.AddDays(1);
         }
 
+        while (timeZone.IsInvalidTime(scheduledLocal))
+        {
+            scheduledLocal = scheduledLocal.AddHours(1);
+        }
+
         var nextRunUtc = TimeZoneInfo.ConvertTimeToUtc(scheduledLocal, timeZone);
         var delay = nextRunUtc - utcNow;
         return delay > TimeSpan.Zero ? delay : TimeSpan.FromMinutes(1);
-    }
-
-    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
-        }
     }
 }

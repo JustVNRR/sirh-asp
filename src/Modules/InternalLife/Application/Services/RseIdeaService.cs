@@ -16,6 +16,7 @@ public sealed class RseIdeaService(
     IOrganizationLookup organizationLookup,
     IFileValidator fileValidator,
     IFileStorageService fileStorageService,
+    INotificationPublisher notificationPublisher,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : IRseIdeaService
 {
@@ -274,6 +275,32 @@ public sealed class RseIdeaService(
 
         idea.UpdateStatus(request.Status, request.RhComment, currentUser.EmployeeId, dateTimeProvider.UtcNow);
         await ideaRepository.SaveChangesAsync(cancellationToken);
+
+        var statusLabel = request.Status switch
+        {
+            RseIdeaStatus.InReview => "En cours d'étude",
+            RseIdeaStatus.Treated => "Traitée",
+            RseIdeaStatus.Rejected => "Refusée",
+            _ => request.Status.ToString()
+        };
+
+        var rawSubject = $"Mise à jour de votre idée RSE : {idea.Title}";
+        var subject = rawSubject.Length <= 200 ? rawSubject : string.Concat(rawSubject.AsSpan(0, 197), "...");
+        var commentSuffix = string.IsNullOrWhiteSpace(request.RhComment)
+            ? string.Empty
+            : $" Commentaire RH : {request.RhComment.Trim()}";
+        var rawContent = $"Votre idée « {idea.Title} » est passée au statut « {statusLabel} ».{commentSuffix}";
+        var content = rawContent.Length <= 2000 ? rawContent : string.Concat(rawContent.AsSpan(0, 1997), "...");
+
+        await notificationPublisher.PublishAsync(
+            new PublishNotificationItem(
+                idea.AuthorEmployeeId,
+                NotificationCategories.RseUpdate,
+                "RseIdea",
+                idea.Id,
+                subject,
+                content),
+            cancellationToken);
 
         return MapToDto(idea);
     }

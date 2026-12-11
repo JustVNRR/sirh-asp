@@ -15,6 +15,7 @@ using Sirh.Modules.Health.Infrastructure.Persistence;
 using Sirh.Modules.HumanResources.Infrastructure.Persistence;
 using Sirh.Modules.Identity.Infrastructure.Persistence;
 using Sirh.Modules.InternalLife.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Infrastructure.Persistence;
 using Sirh.Modules.Organization.Application.Abstractions;
 using Sirh.Modules.Organization.Infrastructure.Persistence;
 
@@ -31,6 +32,7 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>, I
     private readonly string _hrInMemoryDbName = $"sirh-hr-it-{Guid.NewGuid():N}";
     private readonly string _contractsInMemoryDbName = $"sirh-contracts-it-{Guid.NewGuid():N}";
     private readonly string _healthInMemoryDbName = $"sirh-health-it-{Guid.NewGuid():N}";
+    private readonly string _notificationsInMemoryDbName = $"sirh-notifications-it-{Guid.NewGuid():N}";
     private readonly string _internalLifeInMemoryDbName = $"sirh-internallife-it-{Guid.NewGuid():N}";
     private readonly int _authPermitLimit;
 
@@ -78,6 +80,8 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>, I
                 ["Contracts:AutoMigrate"] = "false",
                 ["Health:AutoMigrate"] = "false",
                 ["Health:Reminders:Enabled"] = "false",
+                ["Notifications:AutoMigrate"] = "false",
+                ["Notifications:EmailRetry:Enabled"] = "false",
                 ["InternalLife:AutoMigrate"] = "false",
                 ["RateLimiting:AuthPermitLimit"] = _authPermitLimit.ToString(),
                 ["RateLimiting:AuthWindowSeconds"] = "60"
@@ -125,6 +129,14 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>, I
                 options.UseInMemoryDatabase(_healthInMemoryDbName)
                     .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
 
+            services.RemoveAll<IDbContextOptionsConfiguration<NotificationsDbContext>>();
+            services.RemoveAll<DbContextOptions<NotificationsDbContext>>();
+            services.RemoveAll<NotificationsDbContext>();
+
+            services.AddDbContext<NotificationsDbContext>((sp, options) =>
+                options.UseInMemoryDatabase(_notificationsInMemoryDbName)
+                    .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
+
             services.RemoveAll<IDbContextOptionsConfiguration<InternalLifeDbContext>>();
             services.RemoveAll<DbContextOptions<InternalLifeDbContext>>();
             services.RemoveAll<InternalLifeDbContext>();
@@ -158,10 +170,16 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>, I
     {
         private readonly ConcurrentQueue<EmailMessage> _messages = new();
 
+        public bool ShouldFail { get; set; }
         public IReadOnlyList<EmailMessage> SentMessages => _messages.ToArray();
 
         public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
         {
+            if (ShouldFail)
+            {
+                return Task.FromException(new InvalidOperationException("Simulated SMTP failure."));
+            }
+
             _messages.Enqueue(message);
             return Task.CompletedTask;
         }

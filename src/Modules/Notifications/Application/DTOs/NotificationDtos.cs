@@ -1,6 +1,6 @@
-using Sirh.Modules.Health.Domain.Enums;
+using Sirh.Modules.Notifications.Domain.Enums;
 
-namespace Sirh.Modules.Health.Application.DTOs;
+namespace Sirh.Modules.Notifications.Application.DTOs;
 
 public sealed record NotificationDto(
     Guid Id,
@@ -17,9 +17,7 @@ public sealed record NotificationDto(
 
 public sealed record UnreadCountDto(int UnreadCount);
 
-public sealed record ReminderRunSummary(
-    int MedicalVisitRemindersSent,
-    int DocumentExpiryAlerts30DaysSent,
-    int DocumentExpiryAlerts7DaysSent,
-    int NotificationsCreated,
-    int EmailsSent);
+public sealed record EmailRetryRunSummary(
+    int Processed,
+    int Succeeded,
+    int Failed);
