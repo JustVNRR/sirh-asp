@@ -3,13 +3,13 @@ using Sirh.BuildingBlocks.Application.Pagination;
 using Sirh.BuildingBlocks.Domain.Results;
 using Sirh.Modules.Notifications.Application.Abstractions;
 using Sirh.Modules.Notifications.Application.DTOs;
-using Sirh.Modules.Notifications.Domain.Entities;
 using Sirh.Modules.Notifications.Domain.Enums;
 
 namespace Sirh.Modules.Notifications.Application.Services;
 
 public sealed class NotificationService(
     INotificationRepository notificationRepository,
+    INotificationRealtimeBroker realtimeBroker,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : INotificationService
 {
@@ -31,7 +31,7 @@ public sealed class NotificationService(
             pagedRequest,
             cancellationToken);
 
-        var mapped = page.Items.Select(MapToDto).ToArray();
+        var mapped = page.Items.Select(NotificationMapper.ToDto).ToArray();
         return PagedResult<NotificationDto>.Create(mapped, page.TotalCount, page.Page, page.PageSize);
     }
 
@@ -66,8 +66,16 @@ public sealed class NotificationService(
                 "You can only mark your own notifications as read."));
         }
 
+        var wasUnread = !notification.IsRead;
         notification.MarkAsRead(dateTimeProvider.UtcNow);
         await notificationRepository.SaveChangesAsync(cancellationToken);
+
+        if (wasUnread)
+        {
+            var unreadCount = await notificationRepository.GetUnreadCountAsync(employeeId, cancellationToken);
+            await realtimeBroker.PublishUnreadCountAsync(employeeId, unreadCount, cancellationToken);
+        }
+
         return Result.Success();
     }
 
@@ -80,6 +88,7 @@ public sealed class NotificationService(
 
         await notificationRepository.MarkAllAsReadAsync(employeeId, dateTimeProvider.UtcNow, cancellationToken);
         await notificationRepository.SaveChangesAsync(cancellationToken);
+        await realtimeBroker.PublishUnreadCountAsync(employeeId, 0, cancellationToken);
         return Result.Success();
     }
 
@@ -103,8 +112,16 @@ public sealed class NotificationService(
                 "You can only delete your own notifications."));
         }
 
+        var wasUnread = !notification.IsRead;
         notificationRepository.Remove(notification);
         await notificationRepository.SaveChangesAsync(cancellationToken);
+
+        if (wasUnread)
+        {
+            var unreadCount = await notificationRepository.GetUnreadCountAsync(employeeId, cancellationToken);
+            await realtimeBroker.PublishUnreadCountAsync(employeeId, unreadCount, cancellationToken);
+        }
+
         return Result.Success();
     }
 
@@ -123,18 +140,4 @@ public sealed class NotificationService(
         error = null;
         return true;
     }
-
-    private static NotificationDto MapToDto(Notification notification) =>
-        new(
-            notification.Id,
-            notification.RecipientEmployeeId,
-            notification.Category,
-            notification.ReferenceEntity,
-            notification.ReferenceId,
-            notification.Subject,
-            notification.Content,
-            notification.IsRead,
-            notification.ReadAtUtc,
-            notification.EmailSent,
-            notification.CreatedAtUtc);
 }

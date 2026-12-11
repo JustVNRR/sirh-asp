@@ -8,6 +8,7 @@ using Sirh.Modules.Notifications.Application.Options;
 using Sirh.Modules.Notifications.Application.Services;
 using Sirh.Modules.Notifications.Infrastructure.Jobs;
 using Sirh.Modules.Notifications.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Infrastructure.Realtime;
 
 namespace Sirh.Modules.Notifications.Infrastructure;
 
@@ -38,7 +39,11 @@ public static class NotificationsModuleExtensions
 
         services.Configure<NotificationEmailRetryOptions>(
             configuration.GetSection(NotificationEmailRetryOptions.SectionName));
+        services.Configure<NotificationRealtimeOptions>(
+            configuration.GetSection(NotificationRealtimeOptions.SectionName));
 
+        services.AddSingleton<INotificationRealtimeBroker, InMemoryNotificationRealtimeBroker>();
+        services.AddScoped<INotificationRecipientResolver, NotificationRecipientResolver>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<INotificationPolicyRepository, NotificationPolicyRepository>();
         services.AddScoped<INotificationLookup, NotificationLookupService>();
