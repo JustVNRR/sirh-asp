@@ -52,6 +52,7 @@ public static class IdentityPermissions
     public const string MedicalVisitsWrite = "medical-visits:write";
     public const string NotificationsReadSelf = "notifications:read:self";
     public const string NotificationsWriteSelf = "notifications:write:self";
+    public const string NotificationsManage = "notifications:manage";
 
     public const string CommonDocsRead = "common-docs:read";
     public const string CommonDocsWrite = "common-docs:write";
@@ -112,6 +113,7 @@ public static class IdentityPermissions
         new(MedicalVisitsWrite, "Health", "Create, update and delete medical visits"),
         new(NotificationsReadSelf, "Notifications", "Read own notifications"),
         new(NotificationsWriteSelf, "Notifications", "Mark read and delete own notifications"),
+        new(NotificationsManage, "Notifications", "Manage notification policies and trigger reminders"),
         new(CommonDocsRead, "InternalLife", "Read common documents"),
         new(CommonDocsWrite, "InternalLife", "Manage all common documents"),
         new(CommonDocsWriteCse, "InternalLife", "Manage CSE common documents"),
@@ -154,6 +156,7 @@ public static class IdentityPermissions
         JobSheetsReadTeam, JobSheetsReadAll, JobSheetsWrite,
         EmployeeDocsReadTeam, EmployeeDocsReadAll, EmployeeDocsReadSensitive, EmployeeDocsWriteAll,
         MedicalVisitsReadAll, MedicalVisitsWrite,
+        NotificationsManage,
         CommonDocsWrite, CommonDocsWriteCse, WelcomeKitsWrite,
         StaffRepsWrite, RseReadAll, RseTreat,
         QuizzesWrite, QuizzesResultsAll

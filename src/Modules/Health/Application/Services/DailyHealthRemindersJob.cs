@@ -13,41 +13,120 @@ namespace Sirh.Modules.Health.Application.Services;
 public sealed class DailyHealthRemindersJob(
     IMedicalVisitRepository visitRepository,
     IHumanResourcesLookup humanResourcesLookup,
-    IIdentityUserProvisioningService identityLookup,
     INotificationPublisher notificationPublisher,
+    INotificationPolicyLookup policyLookup,
     IDateTimeProvider dateTimeProvider,
     IOptions<HealthRemindersOptions> options,
     ILogger<DailyHealthRemindersJob> logger) : IDailyHealthRemindersJob
 {
-    private const int MedicalVisitLeadDays = 5;
-    private const int DocumentExpiryMaxDays = 30;
-    private const int DocumentExpiryUrgentDays = 7;
-
     public async Task<ReminderRunSummary> RunAsync(CancellationToken cancellationToken = default)
     {
         var nowUtc = dateTimeProvider.UtcNow;
         var todayUtc = dateTimeProvider.TodayUtc;
         var timeZone = HealthRemindersOptions.ResolveTimeZone(options.Value.TimeZoneId);
 
-        var notificationsToPublish = new List<PublishNotificationItem>();
-        var visitsToMark = new List<MedicalVisit>();
-        var documentsToMark = new List<(Guid DocumentId, string DocumentType, int ThresholdDays)>();
+        var visitPolicy = await policyLookup.GetPolicyAsync(NotificationEventTypes.MedicalVisitReminder, cancellationToken);
+        var rqthPolicy = await policyLookup.GetPolicyAsync(NotificationEventTypes.RqthExpiryAlert, cancellationToken);
+        var permitPolicy = await policyLookup.GetPolicyAsync(NotificationEventTypes.ResidentPermitExpiryAlert, cancellationToken);
 
-        var alerts30Sent = 0;
-        var alerts7Sent = 0;
+        var visitCandidates = new List<(MedicalVisit Visit, int Threshold, ReminderDispatchKey Key)>();
+        var docCandidates = new List<(ExpiringDocumentAlertDto Doc, NotificationPolicySnapshot Policy, int DaysRemaining, int Threshold, ReminderDispatchKey Key)>();
 
-        // 1. Future medical visits in the next 5 days (never past visits)
-        var dueVisits = await visitRepository.GetVisitsDueForReminderAsync(
-            nowUtc,
-            nowUtc.AddDays(MedicalVisitLeadDays),
-            cancellationToken);
-
-        if (dueVisits.Count > 0)
+        if (IsPolicyActive(visitPolicy))
         {
-            var employeeIds = dueVisits.Select(v => v.EmployeeId).Distinct().ToArray();
+            var maxVisitDays = visitPolicy!.LeadDays.Max();
+            var upcomingVisits = await visitRepository.GetUpcomingOpenVisitsAsync(
+                nowUtc,
+                nowUtc.AddDays(maxVisitDays),
+                cancellationToken);
+
+            foreach (var visit in upcomingVisits)
+            {
+                var totalDays = (visit.VisitDateTimeUtc - nowUtc).TotalDays;
+                var matchingThresholds = visitPolicy.LeadDays.Where(d => totalDays <= d).ToArray();
+                if (matchingThresholds.Length == 0)
+                {
+                    continue;
+                }
+
+                var threshold = matchingThresholds.Min();
+                var key = new ReminderDispatchKey(
+                    NotificationEventTypes.MedicalVisitReminder,
+                    "MedicalVisit",
+                    visit.Id,
+                    threshold,
+                    visit.VisitDateTimeUtc);
+
+                visitCandidates.Add((visit, threshold, key));
+            }
+        }
+
+        var maxDocDays = new[]
+        {
+            IsPolicyActive(rqthPolicy) ? rqthPolicy!.LeadDays.Max() : 0,
+            IsPolicyActive(permitPolicy) ? permitPolicy!.LeadDays.Max() : 0
+        }.Max();
+
+        if (maxDocDays > 0)
+        {
+            var expiringDocs = await humanResourcesLookup.GetExpiringDocumentsAsync(
+                todayUtc,
+                maxDocDays,
+                cancellationToken);
+
+            foreach (var doc in expiringDocs)
+            {
+                var isPermit = string.Equals(doc.DocumentType, "ResidentPermit", StringComparison.OrdinalIgnoreCase);
+                var policy = isPermit ? permitPolicy : rqthPolicy;
+                if (!IsPolicyActive(policy))
+                {
+                    continue;
+                }
+
+                var daysRemaining = doc.ExpiryDate.DayNumber - todayUtc.DayNumber;
+                var matchingThresholds = policy!.LeadDays.Where(d => daysRemaining <= d).ToArray();
+                if (matchingThresholds.Length == 0)
+                {
+                    continue;
+                }
+
+                var threshold = matchingThresholds.Min();
+                var targetDateUtc = doc.ExpiryDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                var key = new ReminderDispatchKey(
+                    policy.EventType,
+                    doc.DocumentType,
+                    doc.DocumentId,
+                    threshold,
+                    targetDateUtc);
+
+                docCandidates.Add((doc, policy, daysRemaining, threshold, key));
+            }
+        }
+
+        var allCandidateKeys = visitCandidates.Select(c => c.Key)
+            .Concat(docCandidates.Select(c => c.Key))
+            .ToArray();
+
+        if (allCandidateKeys.Length == 0)
+        {
+            return new ReminderRunSummary(0, 0, 0, 0);
+        }
+
+        var existingDispatches = await policyLookup.GetExistingDispatchesAsync(allCandidateKeys, cancellationToken);
+
+        var requestsToPublish = new List<PublishEventNotificationRequest>();
+        var dispatchesToRecord = new List<ReminderDispatchKey>();
+        var visitsToMark = new List<MedicalVisit>();
+        var visitRemindersSent = 0;
+        var documentExpiryAlertsSent = 0;
+
+        var pendingVisits = visitCandidates.Where(c => !existingDispatches.Contains(c.Key)).ToArray();
+        if (pendingVisits.Length > 0)
+        {
+            var employeeIds = pendingVisits.Select(c => c.Visit.EmployeeId).Distinct().ToArray();
             var contacts = await humanResourcesLookup.GetEmployeeContactsByIdsAsync(employeeIds, cancellationToken);
 
-            foreach (var visit in dueVisits)
+            foreach (var (visit, _, key) in pendingVisits)
             {
                 if (!contacts.TryGetValue(visit.EmployeeId, out var contact) || !contact.IsActive)
                 {
@@ -63,106 +142,56 @@ public sealed class DailyHealthRemindersJob(
                 var subject = $"Rappel : visite médicale prévue le {localVisitTime:dd/MM/yyyy}";
                 var content = $"Bonjour {contact.FirstName}, votre visite médicale ({visit.VisitType}) est planifiée le {dateLabel}{centerPart}.";
 
-                notificationsToPublish.Add(new PublishNotificationItem(
-                    contact.EmployeeId,
-                    NotificationCategories.MedicalVisitReminder,
+                requestsToPublish.Add(new PublishEventNotificationRequest(
+                    NotificationEventTypes.MedicalVisitReminder,
+                    visit.EmployeeId,
                     "MedicalVisit",
                     visit.Id,
                     subject,
-                    content,
-                    contact.Email,
-                    SendEmail: true));
+                    content));
 
+                dispatchesToRecord.Add(key);
                 visitsToMark.Add(visit);
+                visitRemindersSent++;
             }
         }
 
-        // 2. RQTH & ResidentPermit expiry alerts (<= 30 days and <= 7 days)
-        var expiringDocs = await humanResourcesLookup.GetExpiringDocumentsAsync(
-            todayUtc,
-            DocumentExpiryMaxDays,
-            cancellationToken);
-
-        if (expiringDocs.Count > 0)
+        foreach (var (doc, policy, daysRemaining, threshold, key) in docCandidates)
         {
-            var hrUserIds = await identityLookup.GetUserIdsByRoleAsync("HR", cancellationToken);
-            var hrContacts = hrUserIds.Count > 0
-                ? await humanResourcesLookup.GetActiveEmployeesByUserIdsAsync(hrUserIds, cancellationToken)
-                : [];
-
-            foreach (var doc in expiringDocs)
+            if (existingDispatches.Contains(key))
             {
-                var daysRemaining = doc.ExpiryDate.DayNumber - todayUtc.DayNumber;
-                int threshold;
-
-                if (daysRemaining <= DocumentExpiryUrgentDays && doc.ExpiryReminder7SentAtUtc is null)
-                {
-                    threshold = DocumentExpiryUrgentDays;
-                }
-                else if (daysRemaining <= DocumentExpiryMaxDays && doc.ExpiryReminder30SentAtUtc is null)
-                {
-                    threshold = DocumentExpiryMaxDays;
-                }
-                else
-                {
-                    continue;
-                }
-
-                var isPermit = string.Equals(doc.DocumentType, "ResidentPermit", StringComparison.OrdinalIgnoreCase);
-                var referenceSuffix = string.IsNullOrWhiteSpace(doc.ReferenceNumber)
-                    ? string.Empty
-                    : $" n° {doc.ReferenceNumber}";
-                var docLabel = isPermit
-                    ? $"Titre de séjour{referenceSuffix}"
-                    : "Attestation RQTH";
-
-                var subject = $"Alerte échéance ({threshold}j) : {docLabel} expire le {doc.ExpiryDate:dd/MM/yyyy}";
-                var content = $"{docLabel} de {doc.EmployeeFirstName} {doc.EmployeeLastName} expire le {doc.ExpiryDate:dd/MM/yyyy} (J-{Math.Max(0, daysRemaining)}). Merci d'engager le renouvellement.";
-
-                var recipients = new Dictionary<Guid, EmployeeContactDto>
-                {
-                    [doc.EmployeeId] = new(
-                        doc.EmployeeId,
-                        Guid.Empty,
-                        doc.EmployeeFirstName,
-                        doc.EmployeeLastName,
-                        doc.EmployeeEmail,
-                        true)
-                };
-
-                foreach (var hr in hrContacts)
-                {
-                    recipients.TryAdd(hr.EmployeeId, hr);
-                }
-
-                foreach (var recipient in recipients.Values)
-                {
-                    notificationsToPublish.Add(new PublishNotificationItem(
-                        recipient.EmployeeId,
-                        NotificationCategories.DocumentExpiryAlert,
-                        doc.DocumentType,
-                        doc.DocumentId,
-                        subject,
-                        content,
-                        recipient.Email,
-                        SendEmail: true));
-                }
-
-                documentsToMark.Add((doc.DocumentId, doc.DocumentType, threshold));
-
-                if (threshold == DocumentExpiryUrgentDays)
-                {
-                    alerts7Sent++;
-                }
-                else
-                {
-                    alerts30Sent++;
-                }
+                continue;
             }
+
+            var isPermit = string.Equals(doc.DocumentType, "ResidentPermit", StringComparison.OrdinalIgnoreCase);
+            var referenceSuffix = string.IsNullOrWhiteSpace(doc.ReferenceNumber)
+                ? string.Empty
+                : $" n° {doc.ReferenceNumber}";
+            var docLabel = isPermit
+                ? $"Titre de séjour{referenceSuffix}"
+                : "Attestation RQTH";
+
+            var subject = $"Alerte échéance ({threshold}j) : {docLabel} expire le {doc.ExpiryDate:dd/MM/yyyy}";
+            var content = $"{docLabel} de {doc.EmployeeFirstName} {doc.EmployeeLastName} expire le {doc.ExpiryDate:dd/MM/yyyy} (J-{Math.Max(0, daysRemaining)}). Merci d'engager le renouvellement.";
+
+            requestsToPublish.Add(new PublishEventNotificationRequest(
+                policy.EventType,
+                doc.EmployeeId,
+                doc.DocumentType,
+                doc.DocumentId,
+                subject,
+                content));
+
+            dispatchesToRecord.Add(key);
+            documentExpiryAlertsSent++;
         }
 
-        // Persist notifications before marking source entities as reminded so no reminder is lost on failure.
-        var publishResult = await notificationPublisher.PublishBatchAsync(notificationsToPublish, cancellationToken);
+        var publishResult = await notificationPublisher.PublishEventBatchAsync(requestsToPublish, cancellationToken);
+
+        if (dispatchesToRecord.Count > 0)
+        {
+            await policyLookup.RecordDispatchesAsync(dispatchesToRecord, nowUtc, cancellationToken);
+        }
 
         if (visitsToMark.Count > 0)
         {
@@ -174,29 +203,22 @@ public sealed class DailyHealthRemindersJob(
             await visitRepository.SaveChangesAsync(cancellationToken);
         }
 
-        foreach (var (documentId, documentType, thresholdDays) in documentsToMark)
-        {
-            await humanResourcesLookup.MarkDocumentExpiryReminderSentAsync(
-                documentId,
-                documentType,
-                thresholdDays,
-                nowUtc,
-                cancellationToken);
-        }
-
         logger.LogInformation(
-            "Daily health reminders completed: {VisitRemindersCount} visits, {Alerts30Sent} 30d docs, {Alerts7Sent} 7d docs, {NotificationsCount} notifications, {DispatchedMessagesCount} messages.",
-            visitsToMark.Count,
-            alerts30Sent,
-            alerts7Sent,
+            "Daily health reminders completed: {VisitRemindersCount} visits, {DocAlertsSent} docs, {NotificationsCount} notifications, {DispatchedMessagesCount} messages.",
+            visitRemindersSent,
+            documentExpiryAlertsSent,
             publishResult.NotificationsCreated,
             publishResult.EmailsSent);
 
         return new ReminderRunSummary(
-            visitsToMark.Count,
-            alerts30Sent,
-            alerts7Sent,
+            visitRemindersSent,
+            documentExpiryAlertsSent,
             publishResult.NotificationsCreated,
             publishResult.EmailsSent);
     }
+
+    private static bool IsPolicyActive(NotificationPolicySnapshot? policy) =>
+        policy is { IsEnabled: true, LeadDays.Count: > 0 } &&
+        (policy.InAppEnabled || policy.EmailEnabled) &&
+        (policy.NotifySubjectEmployee || policy.TargetRoleCodes.Count > 0);
 }

@@ -147,8 +147,7 @@ public sealed class HumanResourcesLookupService(
             .Where(r =>
                 r.Document.Employee.IsActive &&
                 r.ExpiryDate >= todayUtc &&
-                r.ExpiryDate <= maxDate &&
-                (r.ExpiryReminder30SentAtUtc == null || r.ExpiryReminder7SentAtUtc == null))
+                r.ExpiryDate <= maxDate)
             .Select(r => new ExpiringDocumentAlertDto(
                 r.DocumentId,
                 r.Document.EmployeeId,
@@ -169,8 +168,7 @@ public sealed class HumanResourcesLookupService(
             .Where(p =>
                 p.Document.Employee.IsActive &&
                 p.ExpiryDate >= todayUtc &&
-                p.ExpiryDate <= maxDate &&
-                (p.ExpiryReminder30SentAtUtc == null || p.ExpiryReminder7SentAtUtc == null))
+                p.ExpiryDate <= maxDate)
             .Select(p => new ExpiringDocumentAlertDto(
                 p.DocumentId,
                 p.Document.EmployeeId,

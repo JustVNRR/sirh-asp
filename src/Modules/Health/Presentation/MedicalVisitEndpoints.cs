@@ -19,8 +19,25 @@ public static class MedicalVisitEndpoints
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         MapMedicalVisits(endpoints);
+        MapAdminReminders(endpoints);
 
         return endpoints;
+    }
+
+    private static void MapAdminReminders(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/v1/admin/health-reminders/run", async (
+                IDailyHealthRemindersJob job,
+                CancellationToken cancellationToken) =>
+            {
+                var summary = await job.RunAsync(cancellationToken);
+                return Results.Ok(summary);
+            })
+            .WithTags("Health Reminders")
+            .RequireAuthorization(HealthPermissions.NotificationsManage)
+            .Produces<ReminderRunSummary>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
     }
 
     private static void MapMedicalVisits(IEndpointRouteBuilder endpoints)

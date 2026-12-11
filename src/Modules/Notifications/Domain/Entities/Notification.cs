@@ -19,7 +19,8 @@ public sealed class Notification : AuditableEntity
         string subject,
         string content,
         string? recipientEmail = null,
-        bool sendEmail = false)
+        bool sendEmail = false,
+        bool isVisibleInApp = true)
     {
         RecipientEmployeeId = recipientEmployeeId;
         Category = category;
@@ -28,6 +29,7 @@ public sealed class Notification : AuditableEntity
         Subject = subject.Trim();
         Content = content.Trim();
         IsRead = false;
+        IsVisibleInApp = isVisibleInApp;
 
         var normalizedEmail = string.IsNullOrWhiteSpace(recipientEmail) ? null : recipientEmail.Trim();
         if (sendEmail && normalizedEmail is not null)
@@ -50,6 +52,7 @@ public sealed class Notification : AuditableEntity
     public string Content { get; private set; } = string.Empty;
     public bool IsRead { get; private set; }
     public DateTime? ReadAtUtc { get; private set; }
+    public bool IsVisibleInApp { get; private set; } = true;
     public bool EmailSent { get; private set; }
 
     public string? RecipientEmail { get; private set; }

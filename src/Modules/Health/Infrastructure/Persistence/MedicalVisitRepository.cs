@@ -74,6 +74,18 @@ public sealed class MedicalVisitRepository(HealthDbContext dbContext) : IMedical
             .OrderBy(v => v.VisitDateTimeUtc)
             .ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<MedicalVisit>> GetUpcomingOpenVisitsAsync(
+        DateTime windowStartUtc,
+        DateTime windowEndUtc,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.MedicalVisits
+            .Where(v =>
+                !v.CarriedOut &&
+                v.VisitDateTimeUtc >= windowStartUtc &&
+                v.VisitDateTimeUtc <= windowEndUtc)
+            .OrderBy(v => v.VisitDateTimeUtc)
+            .ToArrayAsync(cancellationToken);
+
     public async Task AddAsync(MedicalVisit visit, CancellationToken cancellationToken = default) =>
         await dbContext.MedicalVisits.AddAsync(visit, cancellationToken);
 

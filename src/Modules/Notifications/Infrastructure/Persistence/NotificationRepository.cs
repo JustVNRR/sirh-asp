@@ -20,7 +20,7 @@ public sealed class NotificationRepository(NotificationsDbContext dbContext) : I
     {
         var query = dbContext.Notifications
             .AsNoTracking()
-            .Where(n => n.RecipientEmployeeId == recipientEmployeeId);
+            .Where(n => n.RecipientEmployeeId == recipientEmployeeId && n.IsVisibleInApp);
 
         if (isRead.HasValue)
         {
@@ -49,7 +49,7 @@ public sealed class NotificationRepository(NotificationsDbContext dbContext) : I
     public Task<int> GetUnreadCountAsync(Guid recipientEmployeeId, CancellationToken cancellationToken = default) =>
         dbContext.Notifications
             .AsNoTracking()
-            .CountAsync(n => n.RecipientEmployeeId == recipientEmployeeId && !n.IsRead, cancellationToken);
+            .CountAsync(n => n.RecipientEmployeeId == recipientEmployeeId && n.IsVisibleInApp && !n.IsRead, cancellationToken);
 
     public async Task<IReadOnlyList<Notification>> GetEmailsForRetryAsync(
         int maxAttempts,
@@ -81,7 +81,7 @@ public sealed class NotificationRepository(NotificationsDbContext dbContext) : I
         if (dbContext.Database.IsRelational())
         {
             await dbContext.Notifications
-                .Where(n => n.RecipientEmployeeId == recipientEmployeeId && !n.IsRead)
+                .Where(n => n.RecipientEmployeeId == recipientEmployeeId && n.IsVisibleInApp && !n.IsRead)
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(n => n.IsRead, true)
@@ -92,7 +92,7 @@ public sealed class NotificationRepository(NotificationsDbContext dbContext) : I
         }
 
         var unread = await dbContext.Notifications
-            .Where(n => n.RecipientEmployeeId == recipientEmployeeId && !n.IsRead)
+            .Where(n => n.RecipientEmployeeId == recipientEmployeeId && n.IsVisibleInApp && !n.IsRead)
             .ToArrayAsync(cancellationToken);
 
         foreach (var item in unread)

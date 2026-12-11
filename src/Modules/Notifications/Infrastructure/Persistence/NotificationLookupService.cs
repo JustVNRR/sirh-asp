@@ -8,5 +8,5 @@ public sealed class NotificationLookupService(NotificationsDbContext dbContext) 
     public Task<int> GetUnreadCountAsync(Guid recipientEmployeeId, CancellationToken cancellationToken = default) =>
         dbContext.Notifications
             .AsNoTracking()
-            .CountAsync(n => n.RecipientEmployeeId == recipientEmployeeId && !n.IsRead, cancellationToken);
+            .CountAsync(n => n.RecipientEmployeeId == recipientEmployeeId && n.IsVisibleInApp && !n.IsRead, cancellationToken);
 }

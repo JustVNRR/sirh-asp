@@ -189,6 +189,11 @@ if (app.Configuration.GetValue<bool>("Notifications:AutoMigrate"))
     await notificationsDb.Database.MigrateAsync();
 }
 
+if (app.Configuration.GetValue<bool>("Notifications:SeedOnStartup"))
+{
+    await app.Services.SeedNotificationsAsync();
+}
+
 if (app.Configuration.GetValue<bool>("InternalLife:AutoMigrate"))
 {
     await using var scope = app.Services.CreateAsyncScope();

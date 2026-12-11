@@ -147,8 +147,7 @@ public sealed class NotificationsAndRemindersTests
         }
 
         firstRun.MedicalVisitRemindersSent.ShouldBe(1);
-        firstRun.DocumentExpiryAlerts30DaysSent.ShouldBe(1);
-        firstRun.DocumentExpiryAlerts7DaysSent.ShouldBe(1);
+        firstRun.DocumentExpiryAlertsSent.ShouldBe(2);
         firstRun.NotificationsCreated.ShouldBe(5); // 1 visit (empA) + 2 doc alerts * 2 recipients (empA + hrEmp)
         firstRun.EmailsSent.ShouldBe(5);
 
@@ -192,8 +191,7 @@ public sealed class NotificationsAndRemindersTests
         }
 
         secondRun.MedicalVisitRemindersSent.ShouldBe(0);
-        secondRun.DocumentExpiryAlerts30DaysSent.ShouldBe(0);
-        secondRun.DocumentExpiryAlerts7DaysSent.ShouldBe(0);
+        secondRun.DocumentExpiryAlertsSent.ShouldBe(0);
         secondRun.NotificationsCreated.ShouldBe(0);
         secondRun.EmailsSent.ShouldBe(0);
     }
