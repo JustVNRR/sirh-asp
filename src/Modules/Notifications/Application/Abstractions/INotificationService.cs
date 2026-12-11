@@ -1,9 +1,9 @@
 using Sirh.BuildingBlocks.Application.Pagination;
 using Sirh.BuildingBlocks.Domain.Results;
-using Sirh.Modules.Health.Application.DTOs;
-using Sirh.Modules.Health.Domain.Enums;
+using Sirh.Modules.Notifications.Application.DTOs;
+using Sirh.Modules.Notifications.Domain.Enums;
 
-namespace Sirh.Modules.Health.Application.Abstractions;
+namespace Sirh.Modules.Notifications.Application.Abstractions;
 
 public interface INotificationService
 {

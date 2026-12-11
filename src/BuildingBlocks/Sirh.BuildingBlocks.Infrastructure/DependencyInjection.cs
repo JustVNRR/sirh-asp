@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Sirh.BuildingBlocks.Application.Abstractions;
 using Sirh.BuildingBlocks.Application.Storage;
+using Sirh.BuildingBlocks.Infrastructure.Concurrency;
 using Sirh.BuildingBlocks.Infrastructure.Email;
 using Sirh.BuildingBlocks.Infrastructure.Health;
 using Sirh.BuildingBlocks.Infrastructure.Persistence;
@@ -33,6 +34,7 @@ public static class DependencyInjection
 
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.TryAddSingleton<IEmailService, SmtpEmailService>();
+        services.TryAddSingleton<IDistributedJobLock, SqlServerDistributedJobLock>();
 
         services.AddHealthChecks()
             .AddCheck<SqlServerHealthCheck>("sqlserver")

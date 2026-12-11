@@ -14,6 +14,8 @@ using Sirh.Modules.Identity.Domain.Constants;
 using Sirh.Modules.InternalLife.Application.DTOs;
 using Sirh.Modules.InternalLife.Domain.Enums;
 using Sirh.Modules.InternalLife.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Application.DTOs;
+using Sirh.Modules.Notifications.Domain.Enums;
 using Sirh.Modules.Organization.Application.DTOs;
 using Xunit;
 
@@ -248,6 +250,22 @@ public sealed class StaffRepresentativesAndRseEndpointsTests
         treated.Status.ShouldBe(RseIdeaStatus.Treated);
         treated.RhComment.ShouldBe("Retenue pour le budget Q2");
         treated.TreatedAtUtc.ShouldNotBeNull();
+
+        // Author receives an in-app RseUpdate notification
+        var authorNotifs = await empAClient.GetFromJsonAsync<PagedResult<NotificationDto>>(
+            "/api/v1/notifications?category=rseUpdate",
+            ApiJsonOptions);
+        authorNotifs.ShouldNotBeNull();
+        authorNotifs.TotalCount.ShouldBe(1);
+        var rseNotif = authorNotifs.Items.Single();
+        rseNotif.Category.ShouldBe(NotificationCategory.RseUpdate);
+        rseNotif.ReferenceEntity.ShouldBe("RseIdea");
+        rseNotif.ReferenceId.ShouldBe(idea.Id);
+        rseNotif.Content.ShouldContain("Traitée");
+        rseNotif.Content.ShouldContain("Retenue pour le budget Q2");
+        rseNotif.EmailSent.ShouldBeFalse();
+        (await empAClient.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count"))!
+            .UnreadCount.ShouldBe(1);
 
         // 6. Once Treated, Employee A gets 409 Conflict when trying to edit or delete
         (await empAClient.PutAsJsonAsync(

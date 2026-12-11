@@ -74,6 +74,8 @@ public sealed class SecurityAuditEndpointsTests
         // Health
         yield return ["GET", "/api/v1/medical-visits"];
         yield return ["POST", "/api/v1/medical-visits"];
+
+        // Notifications
         yield return ["GET", "/api/v1/notifications"];
         yield return ["GET", "/api/v1/notifications/unread-count"];
 

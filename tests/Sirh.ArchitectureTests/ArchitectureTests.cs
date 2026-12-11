@@ -7,6 +7,7 @@ using Sirh.Modules.Health.Domain.Entities;
 using Sirh.Modules.HumanResources.Domain.Entities;
 using Sirh.Modules.Identity.Domain.Entities;
 using Sirh.Modules.InternalLife.Domain.Entities;
+using Sirh.Modules.Notifications.Domain.Entities;
 using Sirh.Modules.Organization.Domain.Entities;
 using Xunit;
 
@@ -95,6 +96,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Organization.Infrastructure",
                 "Sirh.Modules.Organization.Presentation",
                 "Sirh.Modules.Identity",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -113,6 +115,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Organization.Infrastructure",
                 "Sirh.Modules.Organization.Presentation",
                 "Sirh.Modules.Identity",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -125,11 +128,11 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(typeof(Company).Assembly)
             .ShouldNot()
-            .HaveDependencyOn("Sirh.Modules.Identity")
+            .HaveDependencyOnAny("Sirh.Modules.Identity", "Sirh.Modules.Notifications")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
-            $"Organization -> Identity coupling violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+            $"Organization -> Identity/Notifications coupling violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
     }
 
     [Fact]
@@ -144,6 +147,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.HumanResources.Presentation",
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -163,6 +167,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.HumanResources.Presentation",
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -175,7 +180,7 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(typeof(Employee).Assembly)
             .ShouldNot()
-            .HaveDependencyOnAny("Sirh.Modules.Identity", "Sirh.Modules.Organization")
+            .HaveDependencyOnAny("Sirh.Modules.Identity", "Sirh.Modules.Organization", "Sirh.Modules.Notifications")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
@@ -195,6 +200,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -215,6 +221,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -230,7 +237,8 @@ public sealed class ArchitectureTests
             .HaveDependencyOnAny(
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
-                "Sirh.Modules.HumanResources")
+                "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Notifications")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
@@ -251,6 +259,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
                 "Sirh.Modules.Contracts",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -272,6 +281,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
                 "Sirh.Modules.Contracts",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -288,7 +298,8 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Identity",
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
-                "Sirh.Modules.Contracts")
+                "Sirh.Modules.Contracts",
+                "Sirh.Modules.Notifications")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
@@ -310,6 +321,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.HumanResources",
                 "Sirh.Modules.Contracts",
                 "Sirh.Modules.Health",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -332,6 +344,7 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.HumanResources",
                 "Sirh.Modules.Contracts",
                 "Sirh.Modules.Health",
+                "Sirh.Modules.Notifications",
                 "Microsoft.EntityFrameworkCore")
             .GetResult();
 
@@ -349,10 +362,75 @@ public sealed class ArchitectureTests
                 "Sirh.Modules.Organization",
                 "Sirh.Modules.HumanResources",
                 "Sirh.Modules.Contracts",
-                "Sirh.Modules.Health")
+                "Sirh.Modules.Health",
+                "Sirh.Modules.Notifications")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
             $"InternalLife cross-module coupling violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void Notifications_Domain_Should_Not_Depend_On_Infrastructure_Presentation_EfCore_Or_Other_Modules()
+    {
+        var result = Types.InAssembly(typeof(Notification).Assembly)
+            .That()
+            .ResideInNamespace("Sirh.Modules.Notifications.Domain")
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "Sirh.Modules.Notifications.Infrastructure",
+                "Sirh.Modules.Notifications.Presentation",
+                "Sirh.Modules.Identity",
+                "Sirh.Modules.Organization",
+                "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Contracts",
+                "Sirh.Modules.Health",
+                "Sirh.Modules.InternalLife",
+                "Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(
+            $"Notifications.Domain violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void Notifications_Application_Should_Not_Depend_On_Infrastructure_Presentation_EfCore_Or_Other_Modules()
+    {
+        var result = Types.InAssembly(typeof(Notification).Assembly)
+            .That()
+            .ResideInNamespace("Sirh.Modules.Notifications.Application")
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "Sirh.Modules.Notifications.Infrastructure",
+                "Sirh.Modules.Notifications.Presentation",
+                "Sirh.Modules.Identity",
+                "Sirh.Modules.Organization",
+                "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Contracts",
+                "Sirh.Modules.Health",
+                "Sirh.Modules.InternalLife",
+                "Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(
+            $"Notifications.Application violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void Notifications_Module_Should_Not_Depend_On_Other_Business_Modules()
+    {
+        var result = Types.InAssembly(typeof(Notification).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "Sirh.Modules.Identity",
+                "Sirh.Modules.Organization",
+                "Sirh.Modules.HumanResources",
+                "Sirh.Modules.Contracts",
+                "Sirh.Modules.Health",
+                "Sirh.Modules.InternalLife")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(
+            $"Notifications cross-module coupling violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
     }
 }

@@ -62,15 +62,19 @@ Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 GET {{baseUrl}}/api/v1/contracts
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
-### 6. Health & Notifications
+### 6. Health (Medical Visits)
 GET {{baseUrl}}/api/v1/medical-visits
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
-###
+### 7. Notifications
 GET {{baseUrl}}/api/v1/notifications
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
-### 7. Internal Life (Docs, CSE, RSE, Onboarding Quizzes)
+###
+GET {{baseUrl}}/api/v1/notifications/unread-count
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### 8. Internal Life (Docs, CSE, RSE, Onboarding Quizzes)
 GET {{baseUrl}}/api/v1/common-documents
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 

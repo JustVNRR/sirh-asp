@@ -1,8 +1,8 @@
 using Sirh.BuildingBlocks.Application.Pagination;
-using Sirh.Modules.Health.Domain.Entities;
-using Sirh.Modules.Health.Domain.Enums;
+using Sirh.Modules.Notifications.Domain.Entities;
+using Sirh.Modules.Notifications.Domain.Enums;
 
-namespace Sirh.Modules.Health.Application.Abstractions;
+namespace Sirh.Modules.Notifications.Application.Abstractions;
 
 public interface INotificationRepository
 {
@@ -16,6 +16,12 @@ public interface INotificationRepository
         CancellationToken cancellationToken = default);
 
     Task<int> GetUnreadCountAsync(Guid recipientEmployeeId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Notification>> GetEmailsForRetryAsync(
+        int maxAttempts,
+        int batchSize,
+        DateTime stalePendingBeforeUtc,
+        CancellationToken cancellationToken = default);
 
     Task MarkAllAsReadAsync(Guid recipientEmployeeId, DateTime readAtUtc, CancellationToken cancellationToken = default);
 

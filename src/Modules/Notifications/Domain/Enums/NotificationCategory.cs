@@ -1,4 +1,4 @@
-namespace Sirh.Modules.Health.Domain.Enums;
+namespace Sirh.Modules.Notifications.Domain.Enums;
 
 public enum NotificationCategory
 {

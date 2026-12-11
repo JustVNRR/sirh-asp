@@ -1,18 +1,20 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Sirh.BuildingBlocks.Application.Pagination;
 using Sirh.BuildingBlocks.Application.Querying;
-using Sirh.Modules.Health.Application.Abstractions;
-using Sirh.Modules.Health.Application.DTOs;
-using Sirh.Modules.Health.Domain.Constants;
-using Sirh.Modules.Health.Domain.Enums;
+using Sirh.BuildingBlocks.Domain.Results;
+using Sirh.Modules.Notifications.Application.Abstractions;
+using Sirh.Modules.Notifications.Application.DTOs;
+using Sirh.Modules.Notifications.Domain.Constants;
+using Sirh.Modules.Notifications.Domain.Enums;
 
-namespace Sirh.Modules.Health.Presentation;
+namespace Sirh.Modules.Notifications.Presentation;
 
-internal static class NotificationEndpoints
+public static class NotificationEndpoints
 {
-    public static IEndpointRouteBuilder MapNotificationEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapNotificationsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/notifications")
             .WithTags("Notifications");
@@ -28,9 +30,9 @@ internal static class NotificationEndpoints
             {
                 var pagedRequest = new PagedRequest { Page = page, PageSize = pageSize };
                 var result = await service.GetMyNotificationsAsync(isRead, category?.Value, pagedRequest, cancellationToken);
-                return MedicalVisitEndpoints.ToHttpResult(result, httpContext);
+                return ToHttpResult(result, httpContext);
             })
-            .RequireAuthorization(HealthPermissions.NotificationsReadSelf)
+            .RequireAuthorization(NotificationPermissions.NotificationsReadSelf)
             .Produces<PagedResult<NotificationDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -42,9 +44,9 @@ internal static class NotificationEndpoints
                 CancellationToken cancellationToken) =>
             {
                 var result = await service.GetMyUnreadCountAsync(cancellationToken);
-                return MedicalVisitEndpoints.ToHttpResult(result, httpContext);
+                return ToHttpResult(result, httpContext);
             })
-            .RequireAuthorization(HealthPermissions.NotificationsReadSelf)
+            .RequireAuthorization(NotificationPermissions.NotificationsReadSelf)
             .Produces<UnreadCountDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -56,9 +58,9 @@ internal static class NotificationEndpoints
                 CancellationToken cancellationToken) =>
             {
                 var result = await service.MarkAsReadAsync(id, cancellationToken);
-                return result.IsSuccess ? Results.NoContent() : MedicalVisitEndpoints.ToProblem(result.Error, httpContext);
+                return result.IsSuccess ? Results.NoContent() : ToProblem(result.Error, httpContext);
             })
-            .RequireAuthorization(HealthPermissions.NotificationsWriteSelf)
+            .RequireAuthorization(NotificationPermissions.NotificationsWriteSelf)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -70,9 +72,9 @@ internal static class NotificationEndpoints
                 CancellationToken cancellationToken) =>
             {
                 var result = await service.MarkAllAsReadAsync(cancellationToken);
-                return result.IsSuccess ? Results.NoContent() : MedicalVisitEndpoints.ToProblem(result.Error, httpContext);
+                return result.IsSuccess ? Results.NoContent() : ToProblem(result.Error, httpContext);
             })
-            .RequireAuthorization(HealthPermissions.NotificationsWriteSelf)
+            .RequireAuthorization(NotificationPermissions.NotificationsWriteSelf)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -84,14 +86,43 @@ internal static class NotificationEndpoints
                 CancellationToken cancellationToken) =>
             {
                 var result = await service.DeleteAsync(id, cancellationToken);
-                return result.IsSuccess ? Results.NoContent() : MedicalVisitEndpoints.ToProblem(result.Error, httpContext);
+                return result.IsSuccess ? Results.NoContent() : ToProblem(result.Error, httpContext);
             })
-            .RequireAuthorization(HealthPermissions.NotificationsWriteSelf)
+            .RequireAuthorization(NotificationPermissions.NotificationsWriteSelf)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return endpoints;
+    }
+
+    internal static IResult ToHttpResult<T>(Result<T> result, HttpContext httpContext) =>
+        result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result.Error, httpContext);
+
+    internal static IResult ToProblem(Error error, HttpContext httpContext)
+    {
+        var statusCode = error.Type switch
+        {
+            ErrorType.Validation => StatusCodes.Status400BadRequest,
+            ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorType.NotFound => StatusCodes.Status404NotFound,
+            ErrorType.Conflict => StatusCodes.Status409Conflict,
+            ErrorType.Locked => StatusCodes.Status423Locked,
+            ErrorType.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
+            _ => StatusCodes.Status500InternalServerError
+        };
+
+        var problem = new ProblemDetails
+        {
+            Status = statusCode,
+            Title = error.Code,
+            Detail = error.Message,
+            Instance = httpContext.Request.Path
+        };
+        problem.Extensions["traceId"] = httpContext.TraceIdentifier;
+
+        return Results.Problem(problem);
     }
 }

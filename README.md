@@ -19,11 +19,12 @@ The solution follows **Clean Architecture** and **Modular Monolith** principles 
 | **Organization** | `organization` | Companies (SIRET Luhn validation), Locations, Contract Types (`CDI`, `CDD`, `APPRENTISSAGE`, `CONTRAT_PRO`), French departments referential |
 | **HumanResources** | `hr` | Employees lifecycle (slug & work email generation, encrypted `NationalId`), encrypted Emergency Contacts (max 2), Positions history, Employee Documents (6-category taxonomy, RQTH & Resident Permit expirations) |
 | **Contracts** | `contracts` | Scriban contract templates, whitelisted dynamic variables, native QuestPDF rendering, contract upload/signature tracking, Job Sheets per Position |
-| **Health** | `health` | Medical Visits (`Hiring`, periodic follow-ups, encrypted convocations & reports, medical secrecy ABAC), Notification center, daily background reminder job (04:00 `Europe/Paris`) |
+| **Health** | `health` | Medical Visits (`Hiring`, periodic follow-ups, encrypted convocations & reports, medical secrecy ABAC), daily background reminder job (04:00 `Europe/Paris`) |
+| **Notifications** | `notifications` | Centralized notification center (`INotificationPublisher`), unread count (`/auth/me`), email delivery tracking & background retry job |
 | **InternalLife** | `internal_life` | Common Documents & contract-filtered Welcome Kits, Staff Representatives (CSE) directory, RSE Idea Box workflow, Onboarding Quizzes authoring & attempt scoring |
 
 ### Key Security & Reliability Features
-- **Default-Deny Authorization**: Global ASP.NET Core `FallbackPolicy` requiring authenticated users, declarative RBAC permission policies, and resource-level ABAC / anti-IDOR ownership checks across all 6 modules.
+- **Default-Deny Authorization**: Global ASP.NET Core `FallbackPolicy` requiring authenticated users, declarative RBAC permission policies, and resource-level ABAC / anti-IDOR ownership checks across all 7 modules.
 - **Defensive HTTP Pipeline**: Correlation IDs (`X-Correlation-Id`), `SecurityHeadersMiddleware` (`nosniff`, `DENY`, strict CSP outside dev docs, `Referrer-Policy`, `Permissions-Policy`), RFC 9457 `ProblemDetails`, Serilog structured logging, and auth endpoint rate limiting (`429`).
 - **Encryption at Rest**: Sensitive PII (`NationalId`, emergency contacts) and confidential employee files (`StorageScope.EmployeeSensitive`) are encrypted with **AES-256-GCM** at the application boundary before hitting SQL Server, disk, or Azure Blob Storage.
 - **Upload Validation**: Extension whitelist + file size limits + strict **magic-bytes** header inspection (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`).
@@ -65,7 +66,7 @@ This starts:
 dotnet run --project src/Sirh.Api
 ```
 
-In `Development` (with the example config), EF Core migrations and seed data run automatically on startup across all 6 module schemas.
+In `Development` (with the example config), EF Core migrations and seed data run automatically on startup across all 7 module schemas.
 
 - **Scalar API Reference**: `https://localhost:54235/scalar/v1` (or `http://localhost:54236/scalar/v1`)
 - **OpenAPI JSON**: `https://localhost:54235/openapi/v1.json`
@@ -166,7 +167,7 @@ dotnet test Sirh.slnx --no-build --configuration Release
 
 - `tests/Sirh.ArchitectureTests` — `NetArchTest` rules enforcing module isolation and Clean Architecture layer dependencies
 - `tests/Sirh.UnitTests` — Domain logic, validators, Scriban/QuestPDF rendering, AES-256-GCM crypto, magic bytes, and `AzureBlobFileStorageService` unit tests
-- `tests/Sirh.IntegrationTests` — End-to-end HTTP integration tests across all 6 modules, OpenAPI security scheme validation, and `401`/`403` anti-IDOR / security header audits
+- `tests/Sirh.IntegrationTests` — End-to-end HTTP integration tests across all 7 modules, OpenAPI security scheme validation, and `401`/`403` anti-IDOR / security header audits
 - **Static Analysis & CI/CD** — `SonarAnalyzer.CSharp` + Roslyn `AnalysisLevel=latest` (`TreatWarningsAsErrors=true`), `.editorconfig` formatting checks, GitHub Actions CI + NuGet vulnerability audit, **CodeQL** C# SAST, and weekly **Dependabot** updates.
 
 ---
@@ -184,7 +185,8 @@ dotnet test Sirh.slnx --no-build --configuration Release
 │   │   ├── Organization/                        # Companies, Locations, ContractTypes, Departments
 │   │   ├── HumanResources/                      # Employees, EmergencyContacts, Positions, EmployeeDocuments
 │   │   ├── Contracts/                           # ContractModels (Scriban/QuestPDF), Contracts, JobSheets
-│   │   ├── Health/                              # MedicalVisits, Notifications, daily reminder job
+│   │   ├── Health/                              # MedicalVisits, daily reminder job
+│   │   ├── Notifications/                       # Notification center, INotificationPublisher, email retry job
 │   │   └── InternalLife/                        # CommonDocuments, Welcome Kits, StaffReps, RSE Ideas, OnboardingQuizzes
 │   └── Sirh.Api/                                # Minimal API host, Serilog, RateLimiter, SecurityHeadersMiddleware
 └── tests/
