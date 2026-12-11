@@ -74,10 +74,14 @@ public sealed class SecurityAuditEndpointsTests
         // Health
         yield return ["GET", "/api/v1/medical-visits"];
         yield return ["POST", "/api/v1/medical-visits"];
+        yield return ["POST", "/api/v1/admin/health-reminders/run"];
 
         // Notifications
         yield return ["GET", "/api/v1/notifications"];
         yield return ["GET", "/api/v1/notifications/unread-count"];
+        yield return ["GET", "/api/v1/notification-policies"];
+        yield return ["GET", "/api/v1/notification-policies/medicalVisitReminder"];
+        yield return ["PUT", "/api/v1/notification-policies/medicalVisitReminder"];
 
         // InternalLife
         yield return ["GET", "/api/v1/common-documents"];
@@ -279,6 +283,12 @@ public sealed class SecurityAuditEndpointsTests
         (await aliceClient.GetAsync($"/api/v1/medical-visits/{bobVisit.Id}"))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await aliceClient.GetAsync($"/api/v1/medical-visits/{bobVisit.Id}/convocation-file"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await aliceClient.PostAsync("/api/v1/admin/health-reminders/run", null))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await aliceClient.GetAsync("/api/v1/notification-policies"))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await aliceClient.PutAsJsonAsync("/api/v1/notification-policies/medicalVisitReminder", new { }))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         // 6. InternalLife module anti-IDOR & HR/CSE guards (403)

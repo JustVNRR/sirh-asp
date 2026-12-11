@@ -94,6 +94,8 @@ public static class NotificationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapNotificationPolicyEndpoints();
+
         return endpoints;
     }
 

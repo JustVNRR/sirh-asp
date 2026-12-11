@@ -81,6 +81,7 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>, I
                 ["Health:AutoMigrate"] = "false",
                 ["Health:Reminders:Enabled"] = "false",
                 ["Notifications:AutoMigrate"] = "false",
+                ["Notifications:SeedOnStartup"] = "true",
                 ["Notifications:EmailRetry:Enabled"] = "false",
                 ["InternalLife:AutoMigrate"] = "false",
                 ["RateLimiting:AuthPermitLimit"] = _authPermitLimit.ToString(),

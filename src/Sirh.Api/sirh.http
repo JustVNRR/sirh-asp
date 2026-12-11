@@ -66,12 +66,34 @@ Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 GET {{baseUrl}}/api/v1/medical-visits
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
-### 7. Notifications
+### 7. Notifications & Policies
 GET {{baseUrl}}/api/v1/notifications
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
 ###
 GET {{baseUrl}}/api/v1/notifications/unread-count
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+###
+GET {{baseUrl}}/api/v1/notification-policies
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+###
+PUT {{baseUrl}}/api/v1/notification-policies/residentPermitExpiryAlert
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "isEnabled": true,
+  "inAppEnabled": true,
+  "emailEnabled": true,
+  "leadDays": [ 60, 30, 7 ],
+  "notifySubjectEmployee": true,
+  "targetRoleCodes": [ "HR" ]
+}
+
+###
+POST {{baseUrl}}/api/v1/admin/health-reminders/run
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
 ### 8. Internal Life (Docs, CSE, RSE, Onboarding Quizzes)

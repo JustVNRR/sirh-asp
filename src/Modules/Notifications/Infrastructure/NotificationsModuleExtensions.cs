@@ -40,12 +40,25 @@ public static class NotificationsModuleExtensions
             configuration.GetSection(NotificationEmailRetryOptions.SectionName));
 
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationPolicyRepository, NotificationPolicyRepository>();
         services.AddScoped<INotificationLookup, NotificationLookupService>();
+        services.AddScoped<INotificationPolicyLookup, NotificationPolicyLookupService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<INotificationPolicyService, NotificationPolicyService>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationEmailRetryJob, NotificationEmailRetryJob>();
+        services.AddScoped<NotificationsDbSeeder>();
         services.AddHostedService<NotificationEmailRetryBackgroundService>();
 
         return services;
+    }
+
+    public static async Task SeedNotificationsAsync(
+        this IServiceProvider serviceProvider,
+        CancellationToken cancellationToken = default)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var seeder = scope.ServiceProvider.GetRequiredService<NotificationsDbSeeder>();
+        await seeder.SeedAsync(cancellationToken);
     }
 }

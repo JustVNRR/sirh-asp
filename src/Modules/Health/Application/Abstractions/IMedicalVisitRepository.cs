@@ -22,6 +22,11 @@ public interface IMedicalVisitRepository
         DateTime windowEndUtc,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<MedicalVisit>> GetUpcomingOpenVisitsAsync(
+        DateTime windowStartUtc,
+        DateTime windowEndUtc,
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(MedicalVisit visit, CancellationToken cancellationToken = default);
 
     void Remove(MedicalVisit visit);

@@ -54,7 +54,7 @@ public sealed class NotificationService(
         }
 
         var notification = await notificationRepository.GetByIdAsync(id, cancellationToken);
-        if (notification is null)
+        if (notification is null || !notification.IsVisibleInApp)
         {
             return Result.Failure(Error.NotFound("Notifications.NotFound", $"Notification '{id}' was not found."));
         }
@@ -91,7 +91,7 @@ public sealed class NotificationService(
         }
 
         var notification = await notificationRepository.GetByIdAsync(id, cancellationToken);
-        if (notification is null)
+        if (notification is null || !notification.IsVisibleInApp)
         {
             return Result.Failure(Error.NotFound("Notifications.NotFound", $"Notification '{id}' was not found."));
         }

@@ -12,6 +12,8 @@ public sealed class NotificationsDbContext : DbContext
     }
 
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationPolicy> NotificationPolicies => Set<NotificationPolicy>();
+    public DbSet<ReminderDispatch> ReminderDispatches => Set<ReminderDispatch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,6 +38,7 @@ public sealed class NotificationsDbContext : DbContext
             b.Property(n => n.ReferenceEntity).HasMaxLength(64);
             b.Property(n => n.Subject).HasMaxLength(200).IsRequired();
             b.Property(n => n.Content).HasMaxLength(2000).IsRequired();
+            b.Property(n => n.IsVisibleInApp).HasDefaultValue(true).IsRequired();
             b.Property(n => n.RecipientEmail).HasMaxLength(256);
             b.Property(n => n.EmailStatus)
                 .HasConversion<string>()
@@ -50,9 +53,45 @@ public sealed class NotificationsDbContext : DbContext
                 b.Property(n => n.RowVersion).IsRowVersion();
             }
 
-            b.HasIndex(n => new { n.RecipientEmployeeId, n.IsRead, n.CreatedAtUtc });
+            b.HasIndex(n => new { n.RecipientEmployeeId, n.IsVisibleInApp, n.IsRead, n.CreatedAtUtc });
             b.HasIndex(n => new { n.RecipientEmployeeId, n.Category });
             b.HasIndex(n => new { n.EmailStatus, n.EmailAttemptCount, n.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<NotificationPolicy>(b =>
+        {
+            b.ToTable("notification_policies");
+            b.HasKey(p => p.Id);
+
+            b.Property(p => p.EventType).HasMaxLength(64).IsRequired();
+            b.Property(p => p.Category)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+            b.Property(p => p.DisplayName).HasMaxLength(150).IsRequired();
+            b.Property(p => p.LeadDaysCsv).HasMaxLength(200).IsRequired();
+            b.Property(p => p.TargetRoleCodesCsv).HasMaxLength(300).IsRequired();
+            b.Property(p => p.CreatedBy).HasMaxLength(256);
+            b.Property(p => p.UpdatedBy).HasMaxLength(256);
+
+            if (!isInMemory)
+            {
+                b.Property(p => p.RowVersion).IsRowVersion();
+            }
+
+            b.HasIndex(p => p.EventType).IsUnique();
+        });
+
+        modelBuilder.Entity<ReminderDispatch>(b =>
+        {
+            b.ToTable("reminder_dispatches");
+            b.HasKey(d => d.Id);
+
+            b.Property(d => d.EventType).HasMaxLength(64).IsRequired();
+            b.Property(d => d.ReferenceEntity).HasMaxLength(64).IsRequired();
+
+            b.HasIndex(d => new { d.EventType, d.ReferenceEntity, d.ReferenceId, d.ThresholdDays, d.TargetDateUtc })
+                .IsUnique();
         });
     }
 }

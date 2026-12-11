@@ -33,11 +33,7 @@ public sealed class NotificationPublisherAndRetryTests
         emailService.SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException(new InvalidOperationException("SMTP server unreachable")));
 
-        var publisher = new NotificationPublisher(
-            repository,
-            emailService,
-            clock,
-            NullLogger<NotificationPublisher>.Instance);
+        var publisher = CreatePublisher(dbContext, repository, emailService, clock);
 
         var publishResult = await publisher.PublishBatchAsync(
         [
@@ -115,11 +111,7 @@ public sealed class NotificationPublisherAndRetryTests
         emailService.SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException(new InvalidOperationException("SMTP down")));
 
-        var publisher = new NotificationPublisher(
-            repository,
-            emailService,
-            clock,
-            NullLogger<NotificationPublisher>.Instance);
+        var publisher = CreatePublisher(dbContext, repository, emailService, clock);
 
         await publisher.PublishAsync(new PublishNotificationItem(
             Guid.CreateVersion7(),
@@ -160,11 +152,11 @@ public sealed class NotificationPublisherAndRetryTests
         var currentUser = Substitute.For<ICurrentUser>();
 
         await using var dbContext = CreateDbContext(clock, currentUser);
-        var publisher = new NotificationPublisher(
+        var publisher = CreatePublisher(
+            dbContext,
             new NotificationRepository(dbContext),
             Substitute.For<IEmailService>(),
-            clock,
-            NullLogger<NotificationPublisher>.Instance);
+            clock);
 
         await Should.ThrowAsync<ArgumentException>(() => publisher.PublishAsync(
             new PublishNotificationItem(
@@ -175,6 +167,94 @@ public sealed class NotificationPublisherAndRetryTests
                 "Sujet",
                 "Contenu")));
     }
+
+    [Fact]
+    public async Task PublishEventAsync_Should_Respect_Policy_Channels_Disabled_State_And_Target_Roles()
+    {
+        var clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(new DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc));
+        var currentUser = Substitute.For<ICurrentUser>();
+
+        await using var dbContext = CreateDbContext(clock, currentUser);
+        await new NotificationsDbSeeder(dbContext).SeedAsync();
+
+        var subjectEmpId = Guid.CreateVersion7();
+        var hrUserId = Guid.CreateVersion7();
+        var hrEmpId = Guid.CreateVersion7();
+
+        var hrLookup = Substitute.For<IHumanResourcesLookup>();
+        hrLookup.GetEmployeeContactsByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, EmployeeContactDto>
+            {
+                [subjectEmpId] = new(subjectEmpId, Guid.CreateVersion7(), "Alice", "Test", "alice@nova-conseil.fr", true)
+            });
+        hrLookup.GetActiveEmployeesByUserIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([new EmployeeContactDto(hrEmpId, hrUserId, "Laura", "RH", "laura@nova-conseil.fr", true)]);
+
+        var identityLookup = Substitute.For<IIdentityUserProvisioningService>();
+        identityLookup.GetUserIdsByRoleAsync("HR", Arg.Any<CancellationToken>())
+            .Returns([hrUserId]);
+
+        var emailService = Substitute.For<IEmailService>();
+        var publisher = new NotificationPublisher(
+            new NotificationRepository(dbContext),
+            new NotificationPolicyRepository(dbContext),
+            hrLookup,
+            identityLookup,
+            emailService,
+            clock,
+            NullLogger<NotificationPublisher>.Instance);
+
+        // Configure RSE policy: email-only (InAppEnabled = false) + targetRoleCodes = ["HR"]
+        var policyRepo = new NotificationPolicyRepository(dbContext);
+        var rsePolicy = (await policyRepo.GetByEventTypeAsync(NotificationEventTypes.RseIdeaStatusChanged))!;
+        rsePolicy.Update(true, inAppEnabled: false, emailEnabled: true, [], notifySubjectEmployee: true, ["HR"]);
+        await policyRepo.SaveChangesAsync();
+
+        var res = await publisher.PublishEventAsync(new PublishEventNotificationRequest(
+            NotificationEventTypes.RseIdeaStatusChanged,
+            subjectEmpId,
+            "RseIdea",
+            Guid.CreateVersion7(),
+            "RSE",
+            "Contenu"));
+
+        res.NotificationsCreated.ShouldBe(2);
+        res.EmailsSent.ShouldBe(2);
+
+        // Notifications exist in DB for email tracking, but are hidden from in-app badge/inbox
+        var stored = await dbContext.Notifications.ToListAsync();
+        stored.Count.ShouldBe(2);
+        stored.ShouldAllBe(n => !n.IsVisibleInApp && n.EmailSent);
+        (await new NotificationRepository(dbContext).GetUnreadCountAsync(subjectEmpId)).ShouldBe(0);
+
+        // Disable policy -> 0 notifications created
+        rsePolicy.Update(false, false, true, [], true, ["HR"]);
+        await policyRepo.SaveChangesAsync();
+
+        var disabledRes = await publisher.PublishEventAsync(new PublishEventNotificationRequest(
+            NotificationEventTypes.RseIdeaStatusChanged,
+            subjectEmpId,
+            "RseIdea",
+            Guid.CreateVersion7(),
+            "RSE",
+            "Contenu"));
+        disabledRes.NotificationsCreated.ShouldBe(0);
+    }
+
+    private static NotificationPublisher CreatePublisher(
+        NotificationsDbContext dbContext,
+        NotificationRepository repository,
+        IEmailService emailService,
+        IDateTimeProvider clock) =>
+        new(
+            repository,
+            new NotificationPolicyRepository(dbContext),
+            Substitute.For<IHumanResourcesLookup>(),
+            Substitute.For<IIdentityUserProvisioningService>(),
+            emailService,
+            clock,
+            NullLogger<NotificationPublisher>.Instance);
 
     private static NotificationsDbContext CreateDbContext(IDateTimeProvider clock, ICurrentUser currentUser)
     {

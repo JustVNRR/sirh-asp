@@ -292,10 +292,10 @@ public sealed class RseIdeaService(
         var rawContent = $"Votre idée « {idea.Title} » est passée au statut « {statusLabel} ».{commentSuffix}";
         var content = rawContent.Length <= 2000 ? rawContent : string.Concat(rawContent.AsSpan(0, 1997), "...");
 
-        await notificationPublisher.PublishAsync(
-            new PublishNotificationItem(
+        await notificationPublisher.PublishEventAsync(
+            new PublishEventNotificationRequest(
+                NotificationEventTypes.RseIdeaStatusChanged,
                 idea.AuthorEmployeeId,
-                NotificationCategories.RseUpdate,
                 "RseIdea",
                 idea.Id,
                 subject,
