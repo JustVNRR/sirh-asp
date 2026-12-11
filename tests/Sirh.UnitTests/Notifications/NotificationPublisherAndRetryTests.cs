@@ -6,10 +6,13 @@ using Shouldly;
 using Sirh.BuildingBlocks.Application.Abstractions;
 using Sirh.BuildingBlocks.Application.Contracts;
 using Sirh.BuildingBlocks.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Application.Abstractions;
+using Sirh.Modules.Notifications.Application.DTOs;
 using Sirh.Modules.Notifications.Application.Options;
 using Sirh.Modules.Notifications.Application.Services;
 using Sirh.Modules.Notifications.Domain.Enums;
 using Sirh.Modules.Notifications.Infrastructure.Persistence;
+using Sirh.Modules.Notifications.Infrastructure.Realtime;
 using Xunit;
 
 namespace Sirh.UnitTests.Notifications;
@@ -196,11 +199,14 @@ public sealed class NotificationPublisherAndRetryTests
             .Returns([hrUserId]);
 
         var emailService = Substitute.For<IEmailService>();
+        var broker = new InMemoryNotificationRealtimeBroker();
+        using var sub = broker.Subscribe(subjectEmpId);
+
         var publisher = new NotificationPublisher(
             new NotificationRepository(dbContext),
             new NotificationPolicyRepository(dbContext),
-            hrLookup,
-            identityLookup,
+            new NotificationRecipientResolver(hrLookup, identityLookup),
+            broker,
             emailService,
             clock,
             NullLogger<NotificationPublisher>.Instance);
@@ -221,6 +227,9 @@ public sealed class NotificationPublisherAndRetryTests
 
         res.NotificationsCreated.ShouldBe(2);
         res.EmailsSent.ShouldBe(2);
+
+        // Email-only notifications must not broadcast an SSE in-app alert
+        sub.Reader.TryRead(out _).ShouldBeFalse();
 
         // Notifications exist in DB for email tracking, but are hidden from in-app badge/inbox
         var stored = await dbContext.Notifications.ToListAsync();
@@ -250,8 +259,10 @@ public sealed class NotificationPublisherAndRetryTests
         new(
             repository,
             new NotificationPolicyRepository(dbContext),
-            Substitute.For<IHumanResourcesLookup>(),
-            Substitute.For<IIdentityUserProvisioningService>(),
+            new NotificationRecipientResolver(
+                Substitute.For<IHumanResourcesLookup>(),
+                Substitute.For<IIdentityUserProvisioningService>()),
+            Substitute.For<INotificationRealtimeBroker>(),
             emailService,
             clock,
             NullLogger<NotificationPublisher>.Instance);

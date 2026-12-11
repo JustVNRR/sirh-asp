@@ -10,8 +10,8 @@ namespace Sirh.Modules.Notifications.Application.Services;
 public sealed class NotificationPublisher(
     INotificationRepository notificationRepository,
     INotificationPolicyRepository policyRepository,
-    IHumanResourcesLookup humanResourcesLookup,
-    IIdentityUserProvisioningService identityLookup,
+    INotificationRecipientResolver recipientResolver,
+    INotificationRealtimeBroker realtimeBroker,
     IEmailService emailService,
     IDateTimeProvider dateTimeProvider,
     ILogger<NotificationPublisher> logger) : INotificationPublisher
@@ -67,10 +67,17 @@ public sealed class NotificationPublisher(
             return new NotificationPublishResult(0, 0);
         }
 
-        // Persist notifications before attempting SMTP delivery so in-app alerts are never lost
-        // and failed emails remain eligible for background retry.
+        // Persist notifications before broadcasting SSE or attempting SMTP delivery.
         await notificationRepository.AddRangeAsync(notifications, cancellationToken);
         await notificationRepository.SaveChangesAsync(cancellationToken);
+
+        foreach (var notification in notifications.Where(n => n.IsVisibleInApp))
+        {
+            await realtimeBroker.PublishNotificationAsync(
+                notification.RecipientEmployeeId,
+                NotificationMapper.ToDto(notification),
+                cancellationToken);
+        }
 
         var emailsSent = 0;
         var emailAttemptsMade = false;
@@ -147,7 +154,7 @@ public sealed class NotificationPublisher(
             .ToArray();
 
         var subjectContacts = subjectEmployeeIds.Length > 0
-            ? await humanResourcesLookup.GetEmployeeContactsByIdsAsync(subjectEmployeeIds, cancellationToken)
+            ? await recipientResolver.GetEmployeeContactsByIdsAsync(subjectEmployeeIds, cancellationToken)
             : new Dictionary<Guid, EmployeeContactDto>();
 
         var roleCodes = activeRequests
@@ -155,7 +162,7 @@ public sealed class NotificationPublisher(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var roleContacts = await ResolveRoleContactsAsync(roleCodes, cancellationToken);
+        var roleContacts = await recipientResolver.ResolveRoleContactsAsync(roleCodes, cancellationToken);
 
         var itemsToPublish = new List<PublishNotificationItem>();
         foreach (var (request, policy) in activeRequests)
@@ -199,50 +206,5 @@ public sealed class NotificationPublisher(
         }
 
         return await PublishBatchAsync(itemsToPublish, cancellationToken);
-    }
-
-    private async Task<Dictionary<string, IReadOnlyList<EmployeeContactDto>>> ResolveRoleContactsAsync(
-        IReadOnlyCollection<string> roleCodes,
-        CancellationToken cancellationToken)
-    {
-        var result = new Dictionary<string, IReadOnlyList<EmployeeContactDto>>(StringComparer.OrdinalIgnoreCase);
-        if (roleCodes.Count == 0)
-        {
-            return result;
-        }
-
-        var userIdsByRole = new Dictionary<string, IReadOnlyCollection<Guid>>(StringComparer.OrdinalIgnoreCase);
-        var allUserIds = new HashSet<Guid>();
-
-        foreach (var roleCode in roleCodes)
-        {
-            var userIds = await identityLookup.GetUserIdsByRoleAsync(roleCode, cancellationToken);
-            userIdsByRole[roleCode] = userIds;
-            foreach (var userId in userIds)
-            {
-                allUserIds.Add(userId);
-            }
-        }
-
-        var contactsByUserId = allUserIds.Count > 0
-            ? (await humanResourcesLookup.GetActiveEmployeesByUserIdsAsync(allUserIds.ToArray(), cancellationToken))
-            .ToDictionary(c => c.UserId)
-            : new Dictionary<Guid, EmployeeContactDto>();
-
-        foreach (var (roleCode, userIds) in userIdsByRole)
-        {
-            var matched = new List<EmployeeContactDto>();
-            foreach (var userId in userIds)
-            {
-                if (contactsByUserId.TryGetValue(userId, out var contact))
-                {
-                    matched.Add(contact);
-                }
-            }
-
-            result[roleCode] = matched;
-        }
-
-        return result;
     }
 }

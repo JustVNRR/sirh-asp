@@ -75,6 +75,12 @@ GET {{baseUrl}}/api/v1/notifications/unread-count
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 
 ###
+# Real-time SSE stream (for an authenticated user linked to an employee profile)
+GET {{baseUrl}}/api/v1/notifications/stream
+Authorization: Bearer {{loginEmployee.response.body.$.accessToken}}
+Accept: text/event-stream
+
+###
 GET {{baseUrl}}/api/v1/notification-policies
 Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
 

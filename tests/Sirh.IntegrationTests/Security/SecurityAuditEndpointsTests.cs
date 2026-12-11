@@ -79,6 +79,7 @@ public sealed class SecurityAuditEndpointsTests
         // Notifications
         yield return ["GET", "/api/v1/notifications"];
         yield return ["GET", "/api/v1/notifications/unread-count"];
+        yield return ["GET", "/api/v1/notifications/stream"];
         yield return ["GET", "/api/v1/notification-policies"];
         yield return ["GET", "/api/v1/notification-policies/medicalVisitReminder"];
         yield return ["PUT", "/api/v1/notification-policies/medicalVisitReminder"];

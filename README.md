@@ -20,7 +20,7 @@ The solution follows **Clean Architecture** and **Modular Monolith** principles 
 | **HumanResources** | `hr` | Employees lifecycle (slug & work email generation, encrypted `NationalId`), encrypted Emergency Contacts (max 2), Positions history, Employee Documents (6-category taxonomy, RQTH & Resident Permit expirations) |
 | **Contracts** | `contracts` | Scriban contract templates, whitelisted dynamic variables, native QuestPDF rendering, contract upload/signature tracking, Job Sheets per Position |
 | **Health** | `health` | Medical Visits (`Hiring`, periodic follow-ups, encrypted convocations & reports, medical secrecy ABAC), daily background reminder job (04:00 `Europe/Paris`) |
-| **Notifications** | `notifications` | Centralized notification center (`INotificationPublisher`), configurable notification policies & dynamic reminder dispatches, unread count (`/auth/me`), email delivery tracking & background retry job |
+| **Notifications** | `notifications` | Centralized notification center (`INotificationPublisher`), real-time SSE stream (`/notifications/stream`), configurable notification policies & dynamic reminder dispatches, unread count (`/auth/me`), email delivery tracking & background retry job |
 | **InternalLife** | `internal_life` | Common Documents & contract-filtered Welcome Kits, Staff Representatives (CSE) directory, RSE Idea Box workflow, Onboarding Quizzes authoring & attempt scoring |
 
 ### Key Security & Reliability Features
@@ -186,7 +186,7 @@ dotnet test Sirh.slnx --no-build --configuration Release
 │   │   ├── HumanResources/                      # Employees, EmergencyContacts, Positions, EmployeeDocuments
 │   │   ├── Contracts/                           # ContractModels (Scriban/QuestPDF), Contracts, JobSheets
 │   │   ├── Health/                              # MedicalVisits, daily reminder job
-│   │   ├── Notifications/                       # Notification center, configurable policies, INotificationPublisher, email retry job
+│   │   ├── Notifications/                       # Notification center, SSE real-time stream, configurable policies, email retry job
 │   │   └── InternalLife/                        # CommonDocuments, Welcome Kits, StaffReps, RSE Ideas, OnboardingQuizzes
 │   └── Sirh.Api/                                # Minimal API host, Serilog, RateLimiter, SecurityHeadersMiddleware
 └── tests/
